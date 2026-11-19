@@ -1,0 +1,91 @@
+# Job Match Search
+
+Semantic job search and resume-to-job matching, small enough to read in one sitting.
+
+- **Search by meaning.** "help people find the right role for them" finds the *Talent Matching Engineer* posting even though they share no keywords.
+- **Match a resume.** Ranks jobs for a candidate, respects their preferences (city, remote, internship or full-time, minimum pay) and says **why** each job was suggested.
+- **Measured.** An eval compares it with keyword search (BM25) on 24 labelled queries.
+
+Runs locally on CPU with an open embedding model. No API key.
+
+```
+$ python -m jobmatch match data/sample_resume.txt --type internship --min-stipend 50000 -k 3
+0.879  J36  Text-to-SQL Engineer Intern @ Querybird  [Bengaluru / remote ok, internship, INR 60,000/mo]
+       why: text similarity 0.83; you have 4 of 4 listed skills (python, llm, sql, postgresql)
+0.776  J05  AI Agent Engineer Intern @ Loopwise  [Gurgaon / remote ok, internship, INR 75,000/mo]
+       why: text similarity 0.79; you have 3 of 4 listed skills (python, llm, tool calling); not found: prompt engineering
+0.742  J25  Conversational AI Intern @ Chatterbox  [Gurgaon, internship, INR 50,000/mo]
+       why: text similarity 0.74; you have 3 of 4 listed skills (python, llm, rest apis); not found: prompt engineering
+```
+
+The 36 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
+
+## How it works
+
+```
+jobs.json ──► job text ──► embedding model ──► matrix of unit vectors (the index)
+                                                        │
+query / resume ──► embedding model ──► query vector ──► dot product = cosine similarity
+                                                        │
+                               preference filter ──► + skill overlap ──► ranked jobs + "why"
+```
+
+1. **Embed.** Each job becomes one piece of text (title, description, skills) and then a 384-number vector from [`BAAI/bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5). Texts with similar meaning get vectors that point in similar directions. See [`jobmatch/embedder.py`](jobmatch/embedder.py).
+2. **Index.** All job vectors are stacked into one NumPy matrix and scaled to length 1, so a single matrix-vector product gives the cosine similarity of a query against every job. See [`jobmatch/index.py`](jobmatch/index.py). At this size a plain matrix is faster and simpler than a vector database.
+3. **Filter.** Preferences are hard constraints, applied before ranking. A remote job fits any city.
+4. **Score.** `score = 0.7 * cosine similarity + 0.3 * share of the job's listed skills found in the resume`. Skills are matched as whole words, so `go` does not match `google` and `java` does not match `javascript`. See [`jobmatch/match.py`](jobmatch/match.py).
+5. **Explain.** Every result shows the similarity, the skills that matched and the ones that did not.
+
+## Eval: semantic vs keyword search
+
+`python evals/run_eval.py` runs 24 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search and through the embedding index.
+
+| Queries | n | BM25 recall@3 | BM25 MRR | Semantic recall@3 | Semantic MRR |
+|---|---|---|---|---|---|
+| Keyword-style ("kubernetes devops") | 8 | 1.00 | 1.00 | 1.00 | 1.00 |
+| Paraphrased ("keep servers up and get paged when they break") | 16 | 0.50 | 0.43 | 0.94 | 0.82 |
+| All | 24 | 0.67 | 0.62 | 0.96 | 0.88 |
+
+*recall@3*: a relevant job is in the top 3. *MRR*: mean of 1/rank of the first relevant job.
+
+Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 half the time and semantic search 15 times out of 16.
+
+This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
+
+## Quick start
+
+```bash
+git clone https://github.com/Shubhamnish1030/job-match-search.git
+cd job-match-search
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python -m jobmatch index                      # embeds the jobs (downloads the ~130 MB model once)
+python -m jobmatch search "make the search bar return better results"
+python -m jobmatch match data/sample_resume.txt --remote-only --type internship
+python evals/run_eval.py
+python -m pytest -q                           # 14 tests, offline (uses a fake embedder)
+```
+
+## Layout
+
+```
+jobmatch/embedder.py   text -> unit vector (fastembed, ONNX on CPU)
+jobmatch/index.py      build / save / load / cosine search
+jobmatch/match.py      preferences, skill overlap, scoring, explanations
+jobmatch/keyword.py    BM25 baseline for the eval
+jobmatch/__main__.py   CLI
+evals/                 labelled queries and the comparison script
+tests/                 offline unit tests
+```
+
+## Limits and next steps
+
+- Skill matching is exact text. "Postgres" on a resume does not match "postgresql" in a posting.
+- The 0.7 / 0.3 weights are hand-picked, not learned.
+- Resumes are read as plain text. No PDF parsing.
+- Next: a cross-encoder re-ranker on the top results, skill synonyms, and an LLM-written explanation.
+
+## License
+
+MIT

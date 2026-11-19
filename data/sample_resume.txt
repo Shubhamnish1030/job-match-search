@@ -1,0 +1,5 @@
+Third-year B.Tech student. Built an LLM agent in Python that answers questions
+over SQL databases using tool calling, with tests and an evaluation set.
+Contributed Go fixes to open-source Kubernetes and MySQL projects.
+Comfortable with Docker, Linux, Git, REST APIs and PostgreSQL.
+Interested in AI agents, semantic search and backend engineering.

@@ -1,0 +1,70 @@
+"""Match a candidate to jobs: preference filters + semantic score + skill overlap."""
+import re
+from dataclasses import dataclass
+
+SEMANTIC_WEIGHT = 0.7
+SKILL_WEIGHT = 0.3
+
+
+@dataclass
+class Preferences:
+    """Hard constraints. A job that breaks one is never shown."""
+    location: str | None = None   # city the candidate will work from
+    remote_only: bool = False
+    job_type: str | None = None   # "internship" or "full-time"
+    min_stipend: int = 0          # INR per month
+
+    def allows(self, job):
+        if self.remote_only and not job["remote"]:
+            return False
+        if self.location and not job["remote"] and job["location"].lower() != self.location.lower():
+            return False
+        if self.job_type and job["type"] != self.job_type:
+            return False
+        return job["stipend"] >= self.min_stipend
+
+
+def has_skill(text, skill):
+    """True if the skill appears in the text as a whole word ('go' must not match 'google')."""
+    return re.search(r"(?<![a-z0-9])" + re.escape(skill.lower()) + r"(?![a-z0-9])", text.lower()) is not None
+
+
+def skill_overlap(resume_text, job):
+    matched = [s for s in job["skills"] if has_skill(resume_text, s)]
+    missing = [s for s in job["skills"] if s not in matched]
+    return matched, missing
+
+
+def match(resume_text, index, embedder, prefs=None, k=5):
+    """Rank jobs for a candidate. Returns dicts with the score broken down."""
+    prefs = prefs or Preferences()
+    similarities = index.scores(embedder.embed_query(resume_text))
+    results = []
+    for job, similarity in zip(index.jobs, similarities):
+        if not prefs.allows(job):
+            continue
+        matched, missing = skill_overlap(resume_text, job)
+        coverage = len(matched) / len(job["skills"]) if job["skills"] else 0.0
+        score = SEMANTIC_WEIGHT * float(similarity) + SKILL_WEIGHT * coverage
+        results.append({
+            "job": job,
+            "score": round(score, 4),
+            "similarity": round(float(similarity), 4),
+            "matched_skills": matched,
+            "missing_skills": missing,
+        })
+    results.sort(key=lambda r: -r["score"])
+    return results[:k]
+
+
+def explain(result):
+    """One plain sentence on why this job was suggested."""
+    job, matched, missing = result["job"], result["matched_skills"], result["missing_skills"]
+    parts = [f"text similarity {result['similarity']:.2f}"]
+    if matched:
+        parts.append(f"you have {len(matched)} of {len(job['skills'])} listed skills ({', '.join(matched)})")
+    else:
+        parts.append("none of the listed skills appear in your resume")
+    if missing:
+        parts.append(f"not found: {', '.join(missing)}")
+    return "; ".join(parts)

@@ -1,0 +1,45 @@
+"""A tiny vector index: one matrix of job vectors, searched by cosine similarity."""
+import numpy as np
+
+from .data import job_text
+
+
+class JobIndex:
+    def __init__(self, jobs, vectors):
+        self.jobs = jobs
+        self.vectors = np.asarray(vectors, dtype=np.float32)  # shape (n_jobs, dim)
+
+    @classmethod
+    def build(cls, jobs, embedder):
+        vectors = embedder.embed_documents([job_text(j) for j in jobs])
+        return cls(jobs, vectors)
+
+    def save(self, path):
+        np.savez(path, vectors=self.vectors, ids=np.array([j["id"] for j in self.jobs]))
+
+    @classmethod
+    def load(cls, path, jobs):
+        saved = np.load(path)
+        by_id = {j["id"]: j for j in jobs}
+        ids = [str(i) for i in saved["ids"]]
+        if set(ids) != set(by_id):
+            raise ValueError("index is out of date: rebuild it with `python -m jobmatch index`")
+        return cls([by_id[i] for i in ids], saved["vectors"])
+
+    def scores(self, query_vector):
+        """Cosine similarity of the query against every job (vectors are unit length)."""
+        return self.vectors @ np.asarray(query_vector, dtype=np.float32)
+
+    def search(self, query_vector, k=5, allowed=None):
+        """Top-k (job, score). `allowed` is an optional set of job ids to keep."""
+        scores = self.scores(query_vector)
+        order = np.argsort(-scores)
+        results = []
+        for i in order:
+            job = self.jobs[i]
+            if allowed is not None and job["id"] not in allowed:
+                continue
+            results.append((job, float(scores[i])))
+            if len(results) == k:
+                break
+        return results

@@ -1,0 +1,151 @@
+"""Offline tests. A fake embedder (word counts) replaces the real model."""
+import numpy as np
+import pytest
+
+from jobmatch.data import job_text, load_jobs
+from jobmatch.embedder import normalize
+from jobmatch.index import JobIndex
+from jobmatch.keyword import BM25, tokenize
+from jobmatch.match import Preferences, explain, has_skill, match, skill_overlap
+
+
+class FakeEmbedder:
+    """Bag-of-words vectors: texts that share words get a high cosine similarity."""
+
+    def __init__(self, texts):
+        words = sorted({w for t in texts for w in tokenize(t)})
+        self.vocab = {w: i for i, w in enumerate(words)}
+
+    def _vector(self, text):
+        v = np.zeros(len(self.vocab) + 1, dtype=np.float32)
+        for w in tokenize(text):
+            v[self.vocab.get(w, len(self.vocab))] += 1
+        return v
+
+    def embed_documents(self, texts):
+        return normalize([self._vector(t) for t in texts])
+
+    def embed_query(self, text):
+        return normalize([self._vector(text)])[0]
+
+
+@pytest.fixture(scope="module")
+def jobs():
+    return load_jobs()
+
+
+@pytest.fixture(scope="module")
+def embedder(jobs):
+    return FakeEmbedder([job_text(j) for j in jobs])
+
+
+@pytest.fixture(scope="module")
+def index(jobs, embedder):
+    return JobIndex.build(jobs, embedder)
+
+
+def test_jobs_are_well_formed(jobs):
+    assert len({j["id"] for j in jobs}) == len(jobs)
+    for j in jobs:
+        assert j["type"] in {"internship", "full-time"}
+        assert j["skills"] and j["description"]
+
+
+def test_normalize_gives_unit_vectors():
+    out = normalize([[3.0, 4.0], [0.0, 0.0]])
+    assert np.allclose(out[0], [0.6, 0.8])
+    assert np.allclose(out[1], [0.0, 0.0])  # zero vector must not divide by zero
+
+
+def test_search_ranks_exact_text_first(index, embedder, jobs):
+    target = jobs[5]
+    results = index.search(embedder.embed_query(job_text(target)), k=3)
+    assert results[0][0]["id"] == target["id"]
+    assert results[0][1] == pytest.approx(1.0, abs=1e-5)
+    assert [s for _, s in results] == sorted((s for _, s in results), reverse=True)
+
+
+def test_search_respects_allowed_ids(index, embedder):
+    results = index.search(embedder.embed_query("python"), k=5, allowed={"J01", "J02"})
+    assert {job["id"] for job, _ in results} <= {"J01", "J02"}
+
+
+def test_index_save_and_load_roundtrip(index, jobs, tmp_path):
+    path = tmp_path / "index.npz"
+    index.save(path)
+    loaded = JobIndex.load(path, jobs)
+    assert [j["id"] for j in loaded.jobs] == [j["id"] for j in index.jobs]
+    assert np.allclose(loaded.vectors, index.vectors)
+
+
+def test_index_load_rejects_stale_index(index, jobs, tmp_path):
+    path = tmp_path / "index.npz"
+    index.save(path)
+    with pytest.raises(ValueError):
+        JobIndex.load(path, jobs[:-1])
+
+
+def test_has_skill_matches_whole_words_only():
+    assert has_skill("I write Go and Python", "go")
+    assert not has_skill("I use Google Sheets", "go")
+    assert has_skill("C++ and C# experience", "c++")
+    assert not has_skill("JavaScript developer", "java")
+    assert has_skill("built CI/CD pipelines", "ci/cd")
+
+
+def test_skill_overlap_splits_matched_and_missing():
+    job = {"skills": ["python", "docker", "spark"]}
+    matched, missing = skill_overlap("Python services in Docker", job)
+    assert matched == ["python", "docker"]
+    assert missing == ["spark"]
+
+
+def test_preferences_filter():
+    onsite = {"remote": False, "location": "Pune", "type": "internship", "stipend": 30000}
+    remote = {"remote": True, "location": "Remote", "type": "full-time", "stipend": 90000}
+    assert Preferences().allows(onsite) and Preferences().allows(remote)
+    assert not Preferences(remote_only=True).allows(onsite)
+    assert Preferences(location="pune").allows(onsite)
+    assert not Preferences(location="Mumbai").allows(onsite)
+    assert Preferences(location="Mumbai").allows(remote)  # remote jobs fit any city
+    assert not Preferences(job_type="full-time").allows(onsite)
+    assert not Preferences(min_stipend=50000).allows(onsite)
+
+
+def test_match_applies_preferences_and_sorts(index, embedder):
+    prefs = Preferences(job_type="internship", min_stipend=50000)
+    results = match("python llm sql agent", index, embedder, prefs, k=50)
+    assert results
+    assert all(r["job"]["type"] == "internship" and r["job"]["stipend"] >= 50000 for r in results)
+    assert [r["score"] for r in results] == sorted((r["score"] for r in results), reverse=True)
+
+
+def test_skill_overlap_raises_the_score(index, embedder):
+    with_skill = match("kubernetes go controllers databases", index, embedder, k=50)
+    top = with_skill[0]
+    assert top["job"]["id"] == "J24"
+    assert top["missing_skills"] == []
+    assert top["score"] > 0.7 * top["similarity"]  # the skill term added something
+
+
+def test_match_returns_nothing_when_no_job_fits(index, embedder):
+    assert match("python", index, embedder, Preferences(min_stipend=10**9)) == []
+
+
+def test_explain_mentions_matched_and_missing():
+    result = {
+        "job": {"skills": ["python", "spark"]},
+        "similarity": 0.5,
+        "matched_skills": ["python"],
+        "missing_skills": ["spark"],
+    }
+    text = explain(result)
+    assert "1 of 2" in text and "python" in text and "not found: spark" in text
+
+
+def test_bm25_prefers_documents_with_query_terms():
+    bm25 = BM25(["python backend api", "react frontend", "python python data"])
+    scores = bm25.scores("python")
+    assert scores[1] == 0
+    assert scores[0] > 0 and scores[2] > 0
+    assert bm25.scores("unknownword") == [0, 0, 0]
