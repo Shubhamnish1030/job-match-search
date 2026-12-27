@@ -64,7 +64,7 @@ python -m jobmatch index                      # embeds the jobs (downloads the ~
 python -m jobmatch search "make the search bar return better results"
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python evals/run_eval.py
-python -m pytest -q                           # 14 tests, offline (uses a fake embedder)
+python -m pytest -q                           # offline tests (use a fake embedder)
 ```
 
 ## Layout

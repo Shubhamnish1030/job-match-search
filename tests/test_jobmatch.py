@@ -149,3 +149,41 @@ def test_bm25_prefers_documents_with_query_terms():
     assert scores[1] == 0
     assert scores[0] > 0 and scores[2] > 0
     assert bm25.scores("unknownword") == [0, 0, 0]
+
+
+def test_tokenize_empty_and_punctuation_only():
+    assert tokenize("") == []
+    assert tokenize("   \n\t ") == []
+    assert tokenize("... /// !!! ???") == []
+
+
+def test_tokenize_keeps_symbols_that_are_part_of_a_skill():
+    assert tokenize("C++, C#, Node.js and CI/CD.") == ["c++", "c#", "node.js", "and", "ci/cd"]
+    assert tokenize("End of sentence. Next/") == ["end", "of", "sentence", "next"]
+
+
+def test_tokenize_lowercases_and_drops_other_punctuation():
+    assert tokenize("Python (3.12) & SQL!") == ["python", "3.12", "sql"]
+
+
+def test_bm25_empty_query_scores_nothing():
+    bm25 = BM25(["python backend api", "react frontend"])
+    assert bm25.scores("") == [0.0, 0.0]
+    assert bm25.scores("?!, ...") == [0.0, 0.0]
+
+
+def test_bm25_ignores_unknown_words_next_to_known_ones():
+    bm25 = BM25(["python backend api", "react frontend"])
+    assert bm25.scores("zzz qqq") == [0.0, 0.0]
+    assert bm25.scores("python zzz") == bm25.scores("python")
+
+
+def test_bm25_query_punctuation_does_not_change_the_score():
+    bm25 = BM25(["python backend api", "react frontend"])
+    assert bm25.scores("Python, backend!") == bm25.scores("python backend")
+
+
+def test_bm25_with_no_documents_or_an_empty_document():
+    assert BM25([]).scores("python") == []
+    scores = BM25(["", "python"]).scores("python")
+    assert scores[0] == 0.0 and scores[1] > 0
