@@ -80,6 +80,78 @@ python evals/run_eval.py
 python -m pytest -q                           # offline tests (use a fake embedder)
 ```
 
+## Example output
+
+Real runs against the sample postings. The score is cosine similarity for `search`, and the 0.7 / 0.3 mix with skill overlap for `match`.
+
+A query that shares no keyword with the posting it should find:
+
+```
+$ python -m jobmatch search "let blind users browse our site" -k 3
+0.708  J40  Accessibility Engineer Intern @ Brightdesk  [Chennai / remote ok, internship, INR 32,000/mo]
+0.528  J03  Frontend Developer Intern @ Pixelcart  [Remote, internship, INR 25,000/mo]
+0.517  J06  Search Relevance Engineer @ Findly  [Bengaluru, full-time, INR 120,000/mo]
+```
+
+The same kind of query with filters:
+
+```
+$ python -m jobmatch search "turn what people say out loud into written words" -k 3 --type internship --remote-only
+0.610  J37  Speech Recognition Engineer Intern @ Vaani Labs  [Hyderabad / remote ok, internship, INR 55,000/mo]
+0.543  J13  NLP Research Intern @ Lexica  [Remote, internship, INR 50,000/mo]
+0.536  J17  RAG Engineer Intern @ Docsmith  [Remote, internship, INR 60,000/mo]
+```
+
+Hybrid mode. Its scores are scaled within the query, so they are not comparable with the ones above:
+
+```
+$ python -m jobmatch search "kubernetes on call" --hybrid -k 3
+0.955  J24  Kubernetes Operator Developer @ Stackfield  [Remote, full-time, INR 140,000/mo]
+0.808  J08  Site Reliability Engineer @ Halcyon Cloud  [Hyderabad / remote ok, full-time, INR 150,000/mo]
+0.723  J07  DevOps Intern @ Stackfield  [Pune, internship, INR 30,000/mo]
+```
+
+Matching the sample resume. `-k 5` was asked for, but only four remote jobs score 0.7 or more:
+
+```
+$ python -m jobmatch match data/sample_resume.txt --remote-only --min-score 0.7 -k 5
+0.879  J36  Text-to-SQL Engineer Intern @ Querybird  [Bengaluru / remote ok, internship, INR 60,000/mo]
+       why: text similarity 0.83; you have 4 of 4 listed skills (python, llm, sql, postgresql)
+0.776  J05  AI Agent Engineer Intern @ Loopwise  [Gurgaon / remote ok, internship, INR 75,000/mo]
+       why: text similarity 0.79; you have 3 of 4 listed skills (python, llm, tool calling); not found: prompt engineering
+0.738  J09  Database Engineer @ Shardline  [Remote, full-time, INR 160,000/mo]
+       why: text similarity 0.73; you have 3 of 4 listed skills (mysql, go, sql); not found: distributed systems
+0.715  J29  MLOps Engineer @ Kestrel AI  [Gurgaon / remote ok, full-time, INR 135,000/mo]
+       why: text similarity 0.70; you have 3 of 4 listed skills (python, docker, kubernetes); not found: mlflow
+```
+
+JSON for scripts:
+
+```
+$ python -m jobmatch search "study genes with code" -k 1 --json
+[
+  {
+    "score": 0.729,
+    "job": {
+      "id": "J32",
+      "title": "Bioinformatics Intern",
+      "company": "Genoma",
+      "location": "Hyderabad",
+      "remote": false,
+      "type": "internship",
+      "stipend": 30000,
+      "skills": [
+        "python",
+        "r",
+        "genomics",
+        "statistics"
+      ],
+      "description": "Analyse DNA sequencing data. Run alignment pipelines, clean results and plot findings for lab scientists."
+    }
+  }
+]
+```
+
 ## Layout
 
 ```
