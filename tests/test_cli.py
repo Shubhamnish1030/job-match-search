@@ -121,6 +121,15 @@ def test_min_score_must_be_a_number(run):
         run("search", "python", "--min-score", "high")
 
 
+def test_search_hybrid_returns_k_jobs_and_keeps_the_filters(run):
+    jobs = {j["id"]: j for j in load_jobs()}
+    results = json.loads(run("search", "kubernetes go controllers", "--hybrid", "-k", "4", "--type", "full-time", "--json"))
+    assert len(results) == 4
+    assert results[0]["job"]["id"] == "J24"
+    assert all(jobs[r["job"]["id"]]["type"] == "full-time" for r in results)
+    assert all(0 <= r["score"] <= 1.0001 for r in results)
+
+
 def test_index_command_reports_how_many_jobs_it_saved(run):
     out = run("index")
     assert out.startswith(f"Indexed {len(load_jobs())} jobs")

@@ -1,4 +1,4 @@
-"""Compare keyword search (BM25) with semantic search on a small labelled query set.
+"""Compare keyword search (BM25), semantic search and a hybrid of the two on a small labelled query set.
 
 Metrics:
   recall@k - share of queries where a relevant job is in the top k (k = 1, 3, 5)
@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from jobmatch.data import job_text, load_jobs  # noqa: E402
 from jobmatch.embedder import Embedder  # noqa: E402
+from jobmatch.hybrid import HybridSearch  # noqa: E402
 from jobmatch.index import JobIndex  # noqa: E402
 from jobmatch.keyword import BM25  # noqa: E402
 
@@ -54,17 +55,19 @@ def main():
 
     embedder = Embedder()
     index = JobIndex.build(jobs, embedder)
-    semantic_rankings = [
-        [job["id"] for job, _ in index.search(embedder.embed_query(q["query"]), k=len(jobs))]
-        for q in queries
-    ]
+    hybrid = HybridSearch(index)
+    semantic_rankings, hybrid_rankings = [], []
+    for q in queries:
+        vector = embedder.embed_query(q["query"])
+        semantic_rankings.append([job["id"] for job, _ in index.search(vector, k=len(jobs))])
+        hybrid_rankings.append([job["id"] for job, _ in hybrid.search(q["query"], vector, k=len(jobs))])
 
     groups = [
         ("keyword-style queries", slice(0, N_KEYWORD_QUERIES)),
         ("paraphrased queries", slice(N_KEYWORD_QUERIES, None)),
         ("all queries", slice(None)),
     ]
-    methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings)]
+    methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings), ("hybrid", hybrid_rankings)]
     print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}")
     for name, part in groups:
         qs = queries[part]

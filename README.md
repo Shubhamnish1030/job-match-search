@@ -36,22 +36,27 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 4. **Score.** `score = 0.7 * cosine similarity + 0.3 * share of the job's listed skills found in the resume`. Skills are matched as whole words, so `go` does not match `google` and `java` does not match `javascript`. See [`jobmatch/match.py`](jobmatch/match.py).
 5. **Explain.** Every result shows the similarity, the skills that matched and the ones that did not.
 
-## Eval: semantic vs keyword search
+## Eval: semantic vs keyword vs hybrid search
 
-`python evals/run_eval.py` runs 28 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search and through the embedding index.
+`python evals/run_eval.py` runs 28 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through a hybrid of the two.
 
 | Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR |
 |---|---|---|---|---|---|---|
 | Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
+| | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 |
 | Paraphrased ("keep servers up and get paged when they break") | 20 | BM25 | 0.25 | 0.35 | 0.50 | 0.34 |
 | | | Semantic | 0.75 | 0.95 | 1.00 | 0.86 |
+| | | Hybrid | 0.70 | 1.00 | 1.00 | 0.84 |
 | All | 28 | BM25 | 0.46 | 0.54 | 0.64 | 0.53 |
 | | | Semantic | 0.82 | 0.96 | 1.00 | 0.90 |
+| | | Hybrid | 0.79 | 1.00 | 1.00 | 0.89 |
 
 *recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. A job that shares no word with the query counts as not found by BM25.
 
-Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them. Semantic search puts a relevant job first for 15 of the 20 and always has one in the top 5.
+All three are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them. Semantic search puts a relevant job first for 15 of the 20 and always has one in the top 5.
+
+**Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (14 of 20 against 15). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
 
@@ -66,6 +71,7 @@ pip install -r requirements.txt
 python -m jobmatch index                      # embeds the jobs (downloads the ~130 MB model once)
 python -m jobmatch search "make the search bar return better results"
 python -m jobmatch search "train models" --type internship --location Pune   # same filters as match
+python -m jobmatch search "kubernetes on call" --hybrid                       # mix in keyword matches
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python -m jobmatch match data/sample_resume.txt --min-score 0.7               # hide weak matches
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
@@ -79,7 +85,8 @@ python -m pytest -q                           # offline tests (use a fake embedd
 jobmatch/embedder.py   text -> unit vector (fastembed, ONNX on CPU)
 jobmatch/index.py      build / save / load / cosine search
 jobmatch/match.py      preferences, skill overlap, scoring, explanations
-jobmatch/keyword.py    BM25 baseline for the eval
+jobmatch/keyword.py    BM25 keyword search (eval baseline, and half of hybrid)
+jobmatch/hybrid.py     semantic + keyword scores mixed
 jobmatch/__main__.py   CLI
 evals/                 labelled queries and the comparison script
 tests/                 offline unit tests
