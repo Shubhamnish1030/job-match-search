@@ -1,4 +1,6 @@
 """Command-line tests. The real model is swapped for the fake embedder, so they run offline."""
+import json
+
 import pytest
 
 import jobmatch.__main__ as cli
@@ -68,6 +70,30 @@ def test_search_filters_apply_before_the_top_k_cut(run):
 
 def test_search_says_so_when_no_job_fits(run):
     assert run("search", "python", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
+
+
+def test_search_json_has_the_same_jobs_as_the_text_output(run):
+    text_ids = _ids(run("search", "kubernetes go controllers", "-k", "3"))
+    results = json.loads(run("search", "kubernetes go controllers", "-k", "3", "--json"))
+    assert [r["job"]["id"] for r in results] == text_ids
+    assert set(results[0]) == {"score", "job"}
+    assert results[0]["job"] == next(j for j in load_jobs() if j["id"] == text_ids[0])
+    assert all(isinstance(r["score"], float) for r in results)
+
+
+def test_match_json_includes_the_score_breakdown(run):
+    results = json.loads(run("match", "data/sample_resume.txt", "-k", "2", "--type", "internship", "--json"))
+    assert len(results) == 2
+    top = results[0]
+    assert set(top) == {"job", "score", "similarity", "matched_skills", "missing_skills", "why"}
+    assert top["job"]["type"] == "internship"
+    assert sorted(top["matched_skills"] + top["missing_skills"]) == sorted(top["job"]["skills"])
+    assert top["why"].startswith("text similarity")
+
+
+@pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
+def test_json_is_an_empty_list_when_no_job_fits(run, command):
+    assert json.loads(run(*command, "--min-stipend", "999999999", "--json")) == []
 
 
 def test_index_command_reports_how_many_jobs_it_saved(run):

@@ -1,5 +1,6 @@
 """Command line: python -m jobmatch {index,search,match}"""
 import argparse
+import json
 from pathlib import Path
 
 from .data import load_jobs
@@ -27,12 +28,17 @@ def describe(job):
     return f"{job['id']}  {job['title']} @ {job['company']}  [{place}, {job['type']}, INR {job['stipend']:,}/mo]"
 
 
-def add_preference_options(p):
-    """The hard filters shared by `search` and `match`."""
+def print_json(results):
+    print(json.dumps(results, indent=2, ensure_ascii=False))
+
+
+def add_result_options(p):
+    """The filters and output options shared by `search` and `match`."""
     p.add_argument("--location", help="city you will work from (remote jobs always fit)")
     p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
     p.add_argument("--type", choices=["internship", "full-time"])
     p.add_argument("--min-stipend", type=int, default=0, help="lowest pay to show, INR per month")
+    p.add_argument("--json", action="store_true", help="print the results as a JSON list")
 
 
 def main(argv=None):
@@ -44,12 +50,12 @@ def main(argv=None):
     p = sub.add_parser("search", help="find jobs by meaning")
     p.add_argument("query")
     p.add_argument("-k", type=int, default=5)
-    add_preference_options(p)
+    add_result_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
     p.add_argument("resume", help="path to a plain-text resume")
     p.add_argument("-k", type=int, default=5)
-    add_preference_options(p)
+    add_result_options(p)
 
     args = parser.parse_args(argv)
     embedder = Embedder()
@@ -66,6 +72,9 @@ def main(argv=None):
     if args.command == "search":
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
         results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
+        if args.json:
+            print_json([{"score": round(score, 4), "job": job} for job, score in results])
+            return
         if not results:
             print("No jobs satisfy these preferences.")
         for job, score in results:
@@ -74,6 +83,9 @@ def main(argv=None):
 
     resume = Path(args.resume).read_text(encoding="utf-8")
     results = match(resume, index, embedder, prefs, k=args.k)
+    if args.json:
+        print_json([{**r, "why": explain(r)} for r in results])
+        return
     if not results:
         print("No jobs satisfy these preferences.")
     for r in results:
