@@ -40,6 +40,36 @@ def test_search_builds_the_index_once_and_reuses_it(run, monkeypatch):
     assert run("search", "python") == first
 
 
+def _ids(output):
+    return [line.split()[1] for line in output.splitlines()]
+
+
+def test_search_filters_by_type_and_remote(run):
+    jobs = {j["id"]: j for j in load_jobs()}
+    ids = _ids(run("search", "python", "-k", "50", "--type", "internship", "--remote-only"))
+    assert ids
+    assert all(jobs[i]["type"] == "internship" and jobs[i]["remote"] for i in ids)
+    expected = [j for j in jobs.values() if j["type"] == "internship" and j["remote"]]
+    assert len(ids) == len(expected)  # nothing that fits was dropped
+
+
+def test_search_location_keeps_that_city_and_remote_jobs(run):
+    jobs = {j["id"]: j for j in load_jobs()}
+    ids = _ids(run("search", "python", "-k", "50", "--location", "pune"))
+    assert any(jobs[i]["location"] == "Pune" for i in ids)
+    assert all(jobs[i]["location"] == "Pune" or jobs[i]["remote"] for i in ids)
+
+
+def test_search_filters_apply_before_the_top_k_cut(run):
+    unfiltered = _ids(run("search", "kubernetes go controllers", "-k", "2"))
+    filtered = _ids(run("search", "kubernetes go controllers", "-k", "2", "--type", "internship"))
+    assert len(filtered) == 2 and filtered != unfiltered
+
+
+def test_search_says_so_when_no_job_fits(run):
+    assert run("search", "python", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
+
+
 def test_index_command_reports_how_many_jobs_it_saved(run):
     out = run("index")
     assert out.startswith(f"Indexed {len(load_jobs())} jobs")

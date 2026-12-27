@@ -27,6 +27,14 @@ def describe(job):
     return f"{job['id']}  {job['title']} @ {job['company']}  [{place}, {job['type']}, INR {job['stipend']:,}/mo]"
 
 
+def add_preference_options(p):
+    """The hard filters shared by `search` and `match`."""
+    p.add_argument("--location", help="city you will work from (remote jobs always fit)")
+    p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
+    p.add_argument("--type", choices=["internship", "full-time"])
+    p.add_argument("--min-stipend", type=int, default=0, help="lowest pay to show, INR per month")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobmatch", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -36,14 +44,12 @@ def main(argv=None):
     p = sub.add_parser("search", help="find jobs by meaning")
     p.add_argument("query")
     p.add_argument("-k", type=int, default=5)
+    add_preference_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
     p.add_argument("resume", help="path to a plain-text resume")
     p.add_argument("-k", type=int, default=5)
-    p.add_argument("--location")
-    p.add_argument("--remote-only", action="store_true")
-    p.add_argument("--type", choices=["internship", "full-time"])
-    p.add_argument("--min-stipend", type=int, default=0)
+    add_preference_options(p)
 
     args = parser.parse_args(argv)
     embedder = Embedder()
@@ -55,14 +61,18 @@ def main(argv=None):
         return
 
     index = get_index(embedder)
+    prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend)
 
     if args.command == "search":
-        for job, score in index.search(embedder.embed_query(args.query), k=args.k):
+        allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
+        results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
+        if not results:
+            print("No jobs satisfy these preferences.")
+        for job, score in results:
             print(f"{score:.3f}  {describe(job)}")
         return
 
     resume = Path(args.resume).read_text(encoding="utf-8")
-    prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend)
     results = match(resume, index, embedder, prefs, k=args.k)
     if not results:
         print("No jobs satisfy these preferences.")

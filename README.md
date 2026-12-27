@@ -62,6 +62,7 @@ pip install -r requirements.txt
 
 python -m jobmatch index                      # embeds the jobs (downloads the ~130 MB model once)
 python -m jobmatch search "make the search bar return better results"
+python -m jobmatch search "train models" --type internship --location Pune   # same filters as match
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python evals/run_eval.py
 python -m pytest -q                           # offline tests (use a fake embedder)
