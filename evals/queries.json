@@ -24,5 +24,7 @@
   {"query": "protect company systems from hackers", "relevant": ["J19"]},
   {"query": "study genes with code", "relevant": ["J32"]},
   {"query": "turn what people say out loud into written words", "relevant": ["J37"]},
-  {"query": "make sure a customer is never charged twice", "relevant": ["J38"]}
+  {"query": "make sure a customer is never charged twice", "relevant": ["J38"]},
+  {"query": "work out the quickest way for drivers to drop off parcels", "relevant": ["J39"]},
+  {"query": "let blind users browse our site", "relevant": ["J40"]}
 ]

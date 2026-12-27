@@ -4,7 +4,7 @@ Semantic job search and resume-to-job matching, small enough to read in one sitt
 
 - **Search by meaning.** "help people find the right role for them" finds the *Talent Matching Engineer* posting even though they share no keywords.
 - **Match a resume.** Ranks jobs for a candidate, respects their preferences (city, remote, internship or full-time, minimum pay) and says **why** each job was suggested.
-- **Measured.** An eval compares it with keyword search (BM25) on 26 labelled queries.
+- **Measured.** An eval compares it with keyword search (BM25) on 28 labelled queries.
 
 Runs locally on CPU with an open embedding model. No API key.
 
@@ -18,7 +18,7 @@ $ python -m jobmatch match data/sample_resume.txt --type internship --min-stipen
        why: text similarity 0.74; you have 3 of 4 listed skills (python, llm, rest apis); not found: prompt engineering
 ```
 
-The 38 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
+The 40 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
 
 ## How it works
 
@@ -38,17 +38,17 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 ## Eval: semantic vs keyword search
 
-`python evals/run_eval.py` runs 26 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search and through the embedding index.
+`python evals/run_eval.py` runs 28 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search and through the embedding index.
 
 | Queries | n | BM25 recall@3 | BM25 MRR | Semantic recall@3 | Semantic MRR |
 |---|---|---|---|---|---|
 | Keyword-style ("kubernetes devops") | 8 | 1.00 | 1.00 | 1.00 | 1.00 |
-| Paraphrased ("keep servers up and get paged when they break") | 18 | 0.39 | 0.38 | 0.94 | 0.84 |
-| All | 26 | 0.58 | 0.57 | 0.96 | 0.89 |
+| Paraphrased ("keep servers up and get paged when they break") | 20 | 0.35 | 0.35 | 0.95 | 0.86 |
+| All | 28 | 0.54 | 0.54 | 0.96 | 0.90 |
 
 *recall@3*: a relevant job is in the top 3. *MRR*: mean of 1/rank of the first relevant job.
 
-Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 18 queries and semantic search for 17 of them.
+Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them.
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
 
