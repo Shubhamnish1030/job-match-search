@@ -22,5 +22,7 @@
   {"query": "recognising objects in photos", "relevant": ["J14"]},
   {"query": "move records between systems on a nightly schedule", "relevant": ["J12"]},
   {"query": "protect company systems from hackers", "relevant": ["J19"]},
-  {"query": "study genes with code", "relevant": ["J32"]}
+  {"query": "study genes with code", "relevant": ["J32"]},
+  {"query": "turn what people say out loud into written words", "relevant": ["J37"]},
+  {"query": "make sure a customer is never charged twice", "relevant": ["J38"]}
 ]

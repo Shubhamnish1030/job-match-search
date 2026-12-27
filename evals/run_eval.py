@@ -4,7 +4,7 @@ Metrics:
   recall@3 - share of queries where a relevant job is in the top 3
   MRR      - mean of 1/rank of the first relevant job (1.0 = always ranked first)
 
-The first 8 queries reuse words from the postings; the other 16 are paraphrases
+The first 8 queries reuse words from the postings; the rest are paraphrases
 that describe the job without its keywords.
 """
 import json
