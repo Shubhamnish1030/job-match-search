@@ -1,0 +1,29 @@
+"""Reading a resume file: plain text, or a PDF with a text layer."""
+from pathlib import Path
+
+
+def read_pdf(path):
+    try:
+        from pypdf import PdfReader  # imported here so plain-text use does not need it
+    except ImportError as e:
+        raise ValueError("Reading a PDF resume needs pypdf: pip install pypdf") from e
+    reader = PdfReader(str(path))
+    pages = [page.extract_text() or "" for page in reader.pages]
+    return "\n".join(p.strip() for p in pages if p.strip())
+
+
+def read_resume(path):
+    """The resume as text. Raises ValueError if no text can be read from it."""
+    path = Path(path)
+    if path.suffix.lower() == ".pdf":
+        text = read_pdf(path)
+        if not text:
+            raise ValueError(
+                f"No text found in {path.name}. It may be a scanned image; "
+                "export the resume as a text PDF or save it as .txt."
+            )
+        return text
+    text = path.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError(f"{path.name} is empty.")
+    return text

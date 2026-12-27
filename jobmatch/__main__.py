@@ -1,6 +1,7 @@
 """Command line: python -m jobmatch {index,search,match}"""
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .data import load_jobs
@@ -8,6 +9,7 @@ from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
 from .match import Preferences, explain, match
+from .resume import read_resume
 
 INDEX_PATH = Path("jobs_index.npz")
 
@@ -65,11 +67,17 @@ def main(argv=None):
     add_result_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
-    p.add_argument("resume", help="path to a plain-text resume")
+    p.add_argument("resume", help="path to a resume: plain text or a PDF")
     p.add_argument("-k", type=int, default=5)
     add_result_options(p)
 
     args = parser.parse_args(argv)
+    resume = None
+    if args.command == "match":
+        try:
+            resume = read_resume(args.resume)  # before the model loads, so a bad path fails fast
+        except (OSError, ValueError) as e:
+            sys.exit(f"Could not read the resume: {e}")
     embedder = Embedder()
 
     if args.command == "index":
@@ -99,7 +107,6 @@ def main(argv=None):
             print(f"{score:.3f}  {describe(job)}")
         return
 
-    resume = Path(args.resume).read_text(encoding="utf-8")
     results = match(resume, index, embedder, prefs, k=args.k)
     if args.min_score is not None:
         results = [r for r in results if r["score"] >= args.min_score]
