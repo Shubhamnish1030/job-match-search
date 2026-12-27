@@ -1,7 +1,7 @@
 """Compare keyword search (BM25) with semantic search on a small labelled query set.
 
 Metrics:
-  recall@3 - share of queries where a relevant job is in the top 3
+  recall@k - share of queries where a relevant job is in the top k (k = 1, 3, 5)
   MRR      - mean of 1/rank of the first relevant job (1.0 = always ranked first)
 
 The first 8 queries reuse words from the postings; the rest are paraphrases
@@ -20,18 +20,22 @@ from jobmatch.index import JobIndex  # noqa: E402
 from jobmatch.keyword import BM25  # noqa: E402
 
 N_KEYWORD_QUERIES = 8
+CUTOFFS = (1, 3, 5)
 
 
-def metrics(rankings, queries, k=3):
-    hits, reciprocal = 0, 0.0
-    for ranked_ids, q in zip(rankings, queries):
-        relevant = set(q["relevant"])
-        if relevant & set(ranked_ids[:k]):
-            hits += 1
-        rank = next((i + 1 for i, job_id in enumerate(ranked_ids) if job_id in relevant), None)
-        reciprocal += 1 / rank if rank else 0.0
+def first_relevant_rank(ranked_ids, relevant):
+    """1-based position of the first relevant job, or None if there is none."""
+    relevant = set(relevant)
+    return next((i + 1 for i, job_id in enumerate(ranked_ids) if job_id in relevant), None)
+
+
+def metrics(rankings, queries, cutoffs=CUTOFFS):
+    """Returns ({k: recall@k}, MRR) over the queries."""
+    ranks = [first_relevant_rank(ranked_ids, q["relevant"]) for ranked_ids, q in zip(rankings, queries)]
     n = len(queries)
-    return hits / n, reciprocal / n
+    recall = {k: sum(1 for r in ranks if r and r <= k) / n for k in cutoffs}
+    mrr = sum(1 / r for r in ranks if r) / n
+    return recall, mrr
 
 
 def main():
@@ -57,12 +61,14 @@ def main():
         ("paraphrased queries", slice(N_KEYWORD_QUERIES, None)),
         ("all queries", slice(None)),
     ]
-    print(f"{'':24}{'n':>4}  {'BM25 R@3':>9} {'BM25 MRR':>9}  {'Sem. R@3':>9} {'Sem. MRR':>9}")
+    methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings)]
+    print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}")
     for name, part in groups:
         qs = queries[part]
-        kr, km = metrics(keyword_rankings[part], qs)
-        sr, sm = metrics(semantic_rankings[part], qs)
-        print(f"{name:24}{len(qs):>4}  {kr:>9.2f} {km:>9.2f}  {sr:>9.2f} {sm:>9.2f}")
+        for i, (method, rankings) in enumerate(methods):
+            recall, mrr = metrics(rankings[part], qs)
+            label, n = (name, len(qs)) if i == 0 else ("", "")
+            print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS) + f"{mrr:>6.2f}")
 
 
 if __name__ == "__main__":

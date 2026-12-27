@@ -40,15 +40,18 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 `python evals/run_eval.py` runs 28 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search and through the embedding index.
 
-| Queries | n | BM25 recall@3 | BM25 MRR | Semantic recall@3 | Semantic MRR |
-|---|---|---|---|---|---|
-| Keyword-style ("kubernetes devops") | 8 | 1.00 | 1.00 | 1.00 | 1.00 |
-| Paraphrased ("keep servers up and get paged when they break") | 20 | 0.35 | 0.35 | 0.95 | 0.86 |
-| All | 28 | 0.54 | 0.54 | 0.96 | 0.90 |
+| Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR |
+|---|---|---|---|---|---|---|
+| Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
+| | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
+| Paraphrased ("keep servers up and get paged when they break") | 20 | BM25 | 0.25 | 0.35 | 0.50 | 0.35 |
+| | | Semantic | 0.75 | 0.95 | 1.00 | 0.86 |
+| All | 28 | BM25 | 0.46 | 0.54 | 0.64 | 0.54 |
+| | | Semantic | 0.82 | 0.96 | 1.00 | 0.90 |
 
-*recall@3*: a relevant job is in the top 3. *MRR*: mean of 1/rank of the first relevant job.
+*recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job.
 
-Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them.
+Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them. Semantic search puts a relevant job first for 15 of the 20 and always has one in the top 5.
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
 
