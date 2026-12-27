@@ -29,6 +29,12 @@ def first_relevant_rank(ranked_ids, relevant):
     return next((i + 1 for i, job_id in enumerate(ranked_ids) if job_id in relevant), None)
 
 
+def ranking_from_scores(ids, scores):
+    """Ids from best to worst score. A score of zero means "not found", so those are left out."""
+    order = sorted(range(len(ids)), key=lambda i: -scores[i])
+    return [ids[i] for i in order if scores[i] > 0]
+
+
 def metrics(rankings, queries, cutoffs=CUTOFFS):
     """Returns ({k: recall@k}, MRR) over the queries."""
     ranks = [first_relevant_rank(ranked_ids, q["relevant"]) for ranked_ids, q in zip(rankings, queries)]
@@ -44,10 +50,7 @@ def main():
     ids = [j["id"] for j in jobs]
 
     bm25 = BM25([job_text(j) for j in jobs])
-    keyword_rankings = []
-    for q in queries:
-        scores = bm25.scores(q["query"])
-        keyword_rankings.append([ids[i] for i in sorted(range(len(ids)), key=lambda i: -scores[i])])
+    keyword_rankings = [ranking_from_scores(ids, bm25.scores(q["query"])) for q in queries]
 
     embedder = Embedder()
     index = JobIndex.build(jobs, embedder)

@@ -42,3 +42,19 @@ def test_custom_cutoffs():
 def test_a_perfect_ranking_scores_one_everywhere():
     recall, mrr = run_eval.metrics([["A"], ["B"]], [{"relevant": ["A"]}, {"relevant": ["B"]}])
     assert recall == {1: 1.0, 3: 1.0, 5: 1.0} and mrr == 1.0
+
+
+def test_ranking_from_scores_orders_by_score_and_keeps_ties_in_file_order():
+    assert run_eval.ranking_from_scores(["A", "B", "C", "D"], [1.0, 3.0, 1.0, 2.0]) == ["B", "D", "A", "C"]
+
+
+def test_ranking_from_scores_leaves_out_jobs_that_scored_zero():
+    assert run_eval.ranking_from_scores(["A", "B", "C"], [0.0, 2.0, 0.0]) == ["B"]
+    assert run_eval.ranking_from_scores(["A", "B"], [0.0, 0.0]) == []
+
+
+def test_a_job_with_no_matching_words_earns_no_credit():
+    # "A" is relevant but shares no word with the query, so it must not count as rank 1
+    ranking = run_eval.ranking_from_scores(["A", "B"], [0.0, 0.0])
+    recall, mrr = run_eval.metrics([ranking], [{"relevant": ["A"]}])
+    assert recall[5] == 0 and mrr == 0

@@ -44,12 +44,12 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 |---|---|---|---|---|---|---|
 | Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
-| Paraphrased ("keep servers up and get paged when they break") | 20 | BM25 | 0.25 | 0.35 | 0.50 | 0.35 |
+| Paraphrased ("keep servers up and get paged when they break") | 20 | BM25 | 0.25 | 0.35 | 0.50 | 0.34 |
 | | | Semantic | 0.75 | 0.95 | 1.00 | 0.86 |
-| All | 28 | BM25 | 0.46 | 0.54 | 0.64 | 0.54 |
+| All | 28 | BM25 | 0.46 | 0.54 | 0.64 | 0.53 |
 | | | Semantic | 0.82 | 0.96 | 1.00 | 0.90 |
 
-*recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job.
+*recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. A job that shares no word with the query counts as not found by BM25.
 
 Both methods are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them. Semantic search puts a relevant job first for 15 of the 20 and always has one in the top 5.
 
