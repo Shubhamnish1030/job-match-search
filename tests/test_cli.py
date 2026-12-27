@@ -96,6 +96,31 @@ def test_json_is_an_empty_list_when_no_job_fits(run, command):
     assert json.loads(run(*command, "--min-stipend", "999999999", "--json")) == []
 
 
+def _json_scores(output):
+    return [r["score"] for r in json.loads(output)]
+
+
+@pytest.mark.parametrize("command", [("search", "kubernetes go controllers"), ("match", "data/sample_resume.txt")])
+def test_min_score_hides_weak_results(run, command):
+    everything = _json_scores(run(*command, "-k", "50", "--json"))
+    assert everything[2] > everything[3]
+    cutoff = (everything[2] + everything[3]) / 2  # between the third and fourth best
+    kept = _json_scores(run(*command, "-k", "50", "--json", "--min-score", str(cutoff)))
+    assert kept == everything[:3]
+    assert len(run(*command, "-k", "50", "--min-score", str(cutoff)).splitlines()) in (3, 6)  # match adds a "why" line
+
+
+@pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
+def test_min_score_above_every_job_says_so(run, command):
+    assert run(*command, "--min-score", "2") == "No jobs score 2 or higher with these preferences.\n"
+    assert json.loads(run(*command, "--min-score", "2", "--json")) == []
+
+
+def test_min_score_must_be_a_number(run):
+    with pytest.raises(SystemExit):
+        run("search", "python", "--min-score", "high")
+
+
 def test_index_command_reports_how_many_jobs_it_saved(run):
     out = run("index")
     assert out.startswith(f"Indexed {len(load_jobs())} jobs")

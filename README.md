@@ -64,6 +64,7 @@ python -m jobmatch index                      # embeds the jobs (downloads the ~
 python -m jobmatch search "make the search bar return better results"
 python -m jobmatch search "train models" --type internship --location Pune   # same filters as match
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
+python -m jobmatch match data/sample_resume.txt --min-score 0.7               # hide weak matches
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
 python evals/run_eval.py
 python -m pytest -q                           # offline tests (use a fake embedder)

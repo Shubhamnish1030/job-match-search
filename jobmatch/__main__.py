@@ -28,6 +28,13 @@ def describe(job):
     return f"{job['id']}  {job['title']} @ {job['company']}  [{place}, {job['type']}, INR {job['stipend']:,}/mo]"
 
 
+def nothing_found(args):
+    """The line shown in place of an empty result list."""
+    if args.min_score is not None:
+        return f"No jobs score {args.min_score:g} or higher with these preferences."
+    return "No jobs satisfy these preferences."
+
+
 def print_json(results):
     print(json.dumps(results, indent=2, ensure_ascii=False))
 
@@ -38,6 +45,8 @@ def add_result_options(p):
     p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
     p.add_argument("--type", choices=["internship", "full-time"])
     p.add_argument("--min-stipend", type=int, default=0, help="lowest pay to show, INR per month")
+    p.add_argument("--min-score", type=float, default=None, metavar="SCORE",
+                   help="hide results that score below this (scores run from about 0 to 1)")
     p.add_argument("--json", action="store_true", help="print the results as a JSON list")
 
 
@@ -72,22 +81,26 @@ def main(argv=None):
     if args.command == "search":
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
         results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
+        if args.min_score is not None:
+            results = [(job, score) for job, score in results if score >= args.min_score]
         if args.json:
             print_json([{"score": round(score, 4), "job": job} for job, score in results])
             return
         if not results:
-            print("No jobs satisfy these preferences.")
+            print(nothing_found(args))
         for job, score in results:
             print(f"{score:.3f}  {describe(job)}")
         return
 
     resume = Path(args.resume).read_text(encoding="utf-8")
     results = match(resume, index, embedder, prefs, k=args.k)
+    if args.min_score is not None:
+        results = [r for r in results if r["score"] >= args.min_score]
     if args.json:
         print_json([{**r, "why": explain(r)} for r in results])
         return
     if not results:
-        print("No jobs satisfy these preferences.")
+        print(nothing_found(args))
     for r in results:
         print(f"{r['score']:.3f}  {describe(r['job'])}")
         print(f"       why: {explain(r)}")
