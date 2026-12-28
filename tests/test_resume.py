@@ -56,6 +56,13 @@ def test_pdf_without_text_is_an_error(tmp_path):
         read_resume(path)
 
 
+def test_a_file_that_is_not_really_a_pdf_is_an_error(tmp_path):
+    path = tmp_path / "broken.pdf"
+    path.write_bytes(b"this is not a pdf")
+    with pytest.raises(ValueError, match="broken.pdf is not a PDF that can be read"):
+        read_resume(path)
+
+
 def test_empty_text_file_is_an_error(tmp_path):
     path = tmp_path / "empty.txt"
     path.write_text("  \n", encoding="utf-8")
@@ -85,3 +92,10 @@ def test_match_exits_with_a_message_when_the_resume_is_missing(offline_cli, tmp_
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["match", str(tmp_path / "nope.pdf")])
     assert str(exit_info.value.code).startswith("Could not read the resume:")
+
+
+def test_match_exits_with_a_message_when_the_pdf_is_damaged(offline_cli, tmp_path):
+    (tmp_path / "broken.pdf").write_bytes(b"this is not a pdf")
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["match", str(tmp_path / "broken.pdf")])
+    assert str(exit_info.value.code).startswith("Could not read the resume: broken.pdf is not a PDF")

@@ -5,10 +5,15 @@ from pathlib import Path
 def read_pdf(path):
     try:
         from pypdf import PdfReader  # imported here so plain-text use does not need it
+        from pypdf.errors import PyPdfError
     except ImportError as e:
         raise ValueError("Reading a PDF resume needs pypdf: pip install pypdf") from e
-    reader = PdfReader(str(path))
-    pages = [page.extract_text() or "" for page in reader.pages]
+    try:
+        reader = PdfReader(str(path))
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except PyPdfError as e:
+        # the file ends in .pdf but is damaged or is not a PDF at all
+        raise ValueError(f"{Path(path).name} is not a PDF that can be read ({e}).") from e
     return "\n".join(p.strip() for p in pages if p.strip())
 
 
