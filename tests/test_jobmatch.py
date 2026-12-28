@@ -219,6 +219,28 @@ def test_explain_mentions_matched_and_missing():
     assert "1 of 2" in text and "python" in text and "not found: spark" in text
 
 
+def test_explain_when_no_listed_skill_is_in_the_resume():
+    result = {
+        "job": {"skills": ["python", "spark"]},
+        "similarity": 0.412,
+        "matched_skills": [],
+        "missing_skills": ["python", "spark"],
+    }
+    assert explain(result) == (
+        "text similarity 0.41; none of the listed skills appear in your resume; not found: python, spark"
+    )
+
+
+def test_explain_when_every_listed_skill_is_in_the_resume():
+    result = {
+        "job": {"skills": ["python", "spark"]},
+        "similarity": 0.8,
+        "matched_skills": ["python", "spark"],
+        "missing_skills": [],
+    }
+    assert explain(result) == "text similarity 0.80; you have 2 of 2 listed skills (python, spark)"
+
+
 def test_bm25_prefers_documents_with_query_terms():
     bm25 = BM25(["python backend api", "react frontend", "python python data"])
     scores = bm25.scores("python")
