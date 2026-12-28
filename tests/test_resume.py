@@ -2,9 +2,7 @@
 import pytest
 
 import jobmatch.__main__ as cli
-from jobmatch.data import job_text, load_jobs
 from jobmatch.resume import read_resume
-from test_jobmatch import FakeEmbedder
 
 
 def make_pdf(path, pages):
@@ -75,13 +73,6 @@ def test_empty_text_file_is_an_error(tmp_path):
     path.write_text("  \n", encoding="utf-8")
     with pytest.raises(ValueError, match="empty"):
         read_resume(path)
-
-
-@pytest.fixture
-def offline_cli(monkeypatch, tmp_path):
-    jobs = load_jobs()
-    monkeypatch.setattr(cli, "Embedder", lambda: FakeEmbedder([job_text(j) for j in jobs]))
-    monkeypatch.setattr(cli, "INDEX_PATH", tmp_path / "jobs_index.npz")
 
 
 def test_match_gives_the_same_result_for_a_pdf_and_a_text_resume(offline_cli, tmp_path, capsys):

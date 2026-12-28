@@ -2,31 +2,12 @@
 import numpy as np
 import pytest
 
+from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
 from jobmatch.match import Preferences, explain, has_skill, match, skill_overlap
-
-
-class FakeEmbedder:
-    """Bag-of-words vectors: texts that share words get a high cosine similarity."""
-
-    def __init__(self, texts):
-        words = sorted({w for t in texts for w in tokenize(t)})
-        self.vocab = {w: i for i, w in enumerate(words)}
-
-    def _vector(self, text):
-        v = np.zeros(len(self.vocab) + 1, dtype=np.float32)
-        for w in tokenize(text):
-            v[self.vocab.get(w, len(self.vocab))] += 1
-        return v
-
-    def embed_documents(self, texts):
-        return normalize([self._vector(t) for t in texts])
-
-    def embed_query(self, text):
-        return normalize([self._vector(text)])[0]
 
 
 @pytest.fixture(scope="module")

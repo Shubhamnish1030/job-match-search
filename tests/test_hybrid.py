@@ -2,10 +2,10 @@
 import numpy as np
 import pytest
 
+from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
 from jobmatch.hybrid import HybridSearch, scale_to_unit
 from jobmatch.index import JobIndex
-from test_jobmatch import FakeEmbedder
 
 DOCS = [
     {"id": "A", "title": "Python developer", "description": "Write backend services.", "skills": ["python"]},

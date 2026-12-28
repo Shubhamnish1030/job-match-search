@@ -4,16 +4,12 @@ import json
 import pytest
 
 import jobmatch.__main__ as cli
-from jobmatch.data import job_text, load_jobs
-from test_jobmatch import FakeEmbedder
+from jobmatch.data import load_jobs
 
 
 @pytest.fixture
-def run(monkeypatch, tmp_path, capsys):
+def run(offline_cli, capsys):
     """Call main() with the given arguments and return what it printed."""
-    jobs = load_jobs()
-    monkeypatch.setattr(cli, "Embedder", lambda: FakeEmbedder([job_text(j) for j in jobs]))
-    monkeypatch.setattr(cli, "INDEX_PATH", tmp_path / "jobs_index.npz")
 
     def call(*argv):
         cli.main(list(argv))
