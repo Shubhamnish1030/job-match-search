@@ -58,6 +58,15 @@ All three are perfect when the query uses the posting's own words. When the quer
 
 **Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (14 of 20 against 15). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
+`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 13 queries; these are the last two lists:
+
+```
+semantic: 1 of 28 queries have no relevant job in the top 3
+     rank 5  check that an AI model gives correct answers
+
+hybrid: 0 of 28 queries have no relevant job in the top 3
+```
+
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
 
 ## Quick start

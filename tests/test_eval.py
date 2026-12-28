@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from fakes import FakeEmbedder
+from jobmatch.data import job_text, load_jobs
+
 spec = importlib.util.spec_from_file_location("run_eval", Path(__file__).resolve().parent.parent / "evals" / "run_eval.py")
 run_eval = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run_eval)
@@ -58,3 +61,41 @@ def test_a_job_with_no_matching_words_earns_no_credit():
     ranking = run_eval.ranking_from_scores(["A", "B"], [0.0, 0.0])
     recall, mrr = run_eval.metrics([ranking], [{"relevant": ["A"]}])
     assert recall[5] == 0 and mrr == 0
+
+
+def test_missed_queries_lists_the_ones_outside_the_top_k():
+    queries = [{"query": q, **labels} for q, labels in zip(["first", "third", "never", "fifth"], QUERIES)]
+    assert run_eval.missed_queries(RANKINGS, queries, k=3) == [("never", None), ("fifth", 5)]
+    assert run_eval.missed_queries(RANKINGS, queries, k=1) == [("third", 3), ("never", None), ("fifth", 5)]
+    assert run_eval.missed_queries(RANKINGS, queries, k=5) == [("never", None)]
+
+
+@pytest.fixture
+def run_main(monkeypatch, capsys):
+    """Run the eval script with the fake embedder and return what it printed."""
+    monkeypatch.setattr(run_eval, "Embedder", lambda: FakeEmbedder([job_text(j) for j in load_jobs()]))
+
+    def call(*argv):
+        run_eval.main(list(argv))
+        return capsys.readouterr().out
+
+    return call
+
+
+def test_main_prints_one_row_per_method_and_group(run_main):
+    lines = run_main().splitlines()
+    assert len(lines) == 1 + 3 * 3  # the header, then three methods for each of three groups
+    assert lines[0].split() == ["n", "method", "R@1", "R@3", "R@5", "MRR"]
+    assert [line.split()[-5] for line in lines[1:4]] == ["BM25", "semantic", "hybrid"]
+
+
+def test_misses_option_adds_a_list_for_each_method(run_main):
+    plain = run_main()
+    with_misses = run_main("--misses")
+    assert with_misses.startswith(plain)  # the table is unchanged
+    extra = with_misses[len(plain):]
+    for method in ("BM25", "semantic", "hybrid"):
+        assert f"\n{method}: " in extra
+    assert "queries have no relevant job in the top 3" in extra
+    # BM25 cannot find this paraphrase: it shares no word with the posting
+    assert "not found  study genes with code" in extra

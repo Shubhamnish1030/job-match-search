@@ -6,7 +6,10 @@ Metrics:
 
 The first 8 queries reuse words from the postings; the rest are paraphrases
 that describe the job without its keywords.
+
+Add --misses to also list the queries each method gets wrong.
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -22,6 +25,7 @@ from jobmatch.keyword import BM25  # noqa: E402
 
 N_KEYWORD_QUERIES = 8
 CUTOFFS = (1, 3, 5)
+MISS_CUTOFF = 3  # --misses lists queries with no relevant job in the top 3
 
 
 def first_relevant_rank(ranked_ids, relevant):
@@ -45,7 +49,34 @@ def metrics(rankings, queries, cutoffs=CUTOFFS):
     return recall, mrr
 
 
-def main():
+def missed_queries(rankings, queries, k=MISS_CUTOFF):
+    """(query text, rank) for each query with no relevant job in the top k.
+
+    The rank is where the first relevant job did turn up, or None if it never did.
+    """
+    missed = []
+    for ranked_ids, q in zip(rankings, queries):
+        rank = first_relevant_rank(ranked_ids, q["relevant"])
+        if rank is None or rank > k:
+            missed.append((q["query"], rank))
+    return missed
+
+
+def print_misses(methods, queries):
+    for method, rankings in methods:
+        missed = missed_queries(rankings, queries)
+        print(f"\n{method}: {len(missed)} of {len(queries)} queries have no relevant job in the top {MISS_CUTOFF}")
+        for query, rank in missed:
+            where = "not found" if rank is None else f"rank {rank}"
+            print(f"  {where:>9}  {query}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare BM25, semantic and hybrid search on the labelled queries.")
+    parser.add_argument("--misses", action="store_true",
+                        help=f"also list the queries where a method has no relevant job in the top {MISS_CUTOFF}")
+    args = parser.parse_args(argv)
+
     jobs = load_jobs()
     queries = json.loads((ROOT / "evals" / "queries.json").read_text())
     ids = [j["id"] for j in jobs]
@@ -75,6 +106,8 @@ def main():
             recall, mrr = metrics(rankings[part], qs)
             label, n = (name, len(qs)) if i == 0 else ("", "")
             print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS) + f"{mrr:>6.2f}")
+    if args.misses:
+        print_misses(methods, queries)
 
 
 if __name__ == "__main__":
