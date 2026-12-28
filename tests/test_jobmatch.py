@@ -175,6 +175,27 @@ def test_preferences_filter():
     assert not Preferences(min_stipend=50000).allows(onsite)
 
 
+def test_preferences_stipend_equal_to_the_minimum_is_allowed():
+    job = {"remote": False, "location": "Pune", "type": "internship", "stipend": 30000}
+    assert Preferences(min_stipend=30000).allows(job)
+    assert not Preferences(min_stipend=30001).allows(job)
+
+
+def test_preferences_remote_job_tied_to_a_city_fits_any_location():
+    # "remote ok" postings keep their office city in `location`
+    job = {"remote": True, "location": "Gurgaon", "type": "internship", "stipend": 30000}
+    assert Preferences(location="Chennai").allows(job)
+    assert Preferences(location="Chennai", remote_only=True).allows(job)
+
+
+def test_preferences_must_all_hold_at_once():
+    job = {"remote": False, "location": "Pune", "type": "internship", "stipend": 30000}
+    assert Preferences(location="Pune", job_type="internship", min_stipend=30000).allows(job)
+    assert not Preferences(location="Pune", job_type="full-time", min_stipend=30000).allows(job)
+    assert not Preferences(location="Pune", job_type="internship", remote_only=True).allows(job)
+    assert not Preferences(location="Pune", job_type="internship", min_stipend=40000).allows(job)
+
+
 def test_preferences_can_require_skills():
     job = {"remote": True, "location": "Remote", "type": "full-time", "stipend": 90000, "skills": ["python", "sql"]}
     assert Preferences(skills=("python",)).allows(job)
