@@ -167,3 +167,33 @@ def test_index_command_reports_how_many_jobs_it_saved(run):
 def test_a_command_is_required(run):
     with pytest.raises(SystemExit):
         run()
+
+
+@pytest.fixture
+def no_model(monkeypatch):
+    """Fail the test if the command tries to load the embedding model."""
+    monkeypatch.setattr(cli, "Embedder", lambda: pytest.fail("the model was loaded"))
+
+
+def test_show_prints_the_whole_posting_without_loading_the_model(run, no_model):
+    job = next(j for j in load_jobs() if j["id"] == "J05")
+    lines = run("show", "J05").splitlines()
+    assert lines[0].startswith("J05  AI Agent Engineer Intern @ Loopwise")
+    assert lines[1] == "Skills: " + ", ".join(job["skills"])
+    assert lines[2] == job["description"]
+    assert len(lines) == 3
+
+
+def test_show_accepts_a_lowercase_id(run, no_model):
+    assert run("show", "j05") == run("show", "J05")
+
+
+def test_show_json_is_the_posting_as_stored(run, no_model):
+    job = next(j for j in load_jobs() if j["id"] == "J12")
+    assert json.loads(run("show", "J12", "--json")) == job
+
+
+def test_show_exits_with_a_message_for_an_unknown_id(run, no_model):
+    with pytest.raises(SystemExit) as exit_info:
+        run("show", "J99")
+    assert str(exit_info.value.code).startswith("No job has the id 'J99'.")

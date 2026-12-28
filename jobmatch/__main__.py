@@ -1,4 +1,4 @@
-"""Command line: python -m jobmatch {index,search,match}"""
+"""Command line: python -m jobmatch {index,search,match,show}"""
 import argparse
 import json
 import sys
@@ -29,6 +29,20 @@ def get_index(embedder):
 def describe(job):
     place = job["location"] + (" / remote ok" if job["remote"] and job["location"] != "Remote" else "")
     return f"{job['id']}  {job['title']} @ {job['company']}  [{place}, {job['type']}, INR {job['stipend']:,}/mo]"
+
+
+def show_job(job_id, as_json=False):
+    """Print one posting in full. Needs no embedding model."""
+    by_id = {job["id"]: job for job in load_jobs()}
+    job = by_id.get(job_id.strip().upper())
+    if job is None:
+        sys.exit(f"No job has the id {job_id!r}. Ids look like {min(by_id)} and go up to {max(by_id)}.")
+    if as_json:
+        print_json(job)
+        return
+    print(describe(job))
+    print(f"Skills: {', '.join(job['skills'])}")
+    print(job["description"])
 
 
 def nothing_found(args):
@@ -81,7 +95,14 @@ def main(argv=None):
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
     add_result_options(p)
 
+    p = sub.add_parser("show", help="print one posting in full")
+    p.add_argument("job_id", help="the id printed in front of each result, for example J05")
+    p.add_argument("--json", action="store_true", help="print the posting as JSON")
+
     args = parser.parse_args(argv)
+    if args.command == "show":
+        show_job(args.job_id, args.json)
+        return
     if args.command == "search" and not args.query.strip():
         sys.exit("The search query is empty. Describe the job you are looking for.")
     resume = None

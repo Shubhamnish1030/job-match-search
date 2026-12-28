@@ -85,6 +85,7 @@ python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python -m jobmatch match path/to/resume.pdf                                   # a PDF works too
 python -m jobmatch match data/sample_resume.txt --min-score 0.7               # hide weak matches
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
+python -m jobmatch show J05                                                   # one posting in full
 python evals/run_eval.py                                                      # add --misses or --json
 python -m pytest -q                           # offline tests (use a fake embedder)
 ```
@@ -132,6 +133,15 @@ $ python -m jobmatch match data/sample_resume.txt --remote-only --min-score 0.7 
        why: text similarity 0.73; you have 3 of 4 listed skills (mysql, go, sql); not found: distributed systems
 0.715  J29  MLOps Engineer @ Kestrel AI  [Gurgaon / remote ok, full-time, INR 135,000/mo]
        why: text similarity 0.70; you have 3 of 4 listed skills (python, docker, kubernetes); not found: mlflow
+```
+
+One posting in full, by the id shown in front of each result. This does not load the model:
+
+```
+$ python -m jobmatch show J05
+J05  AI Agent Engineer Intern @ Loopwise  [Gurgaon / remote ok, internship, INR 75,000/mo]
+Skills: python, llm, tool calling, prompt engineering
+Build LLM agents that plan steps, call tools and recover from errors. You will write evaluation suites that measure whether the agent completes real tasks.
 ```
 
 JSON for scripts:
