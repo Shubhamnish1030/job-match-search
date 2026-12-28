@@ -26,6 +26,7 @@ class Preferences:
     skills: tuple = ()            # skills the job must list, all of them
 
     def allows(self, job):
+        """True if the job breaks none of the constraints."""
         if self.remote_only and not job["remote"]:
             return False
         if self.location and not job["remote"] and job["location"].lower() != self.location.lower():

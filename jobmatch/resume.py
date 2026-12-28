@@ -3,6 +3,7 @@ from pathlib import Path
 
 
 def read_pdf(path):
+    """The text of every page, joined by newlines. Empty if the PDF has no text layer."""
     try:
         from pypdf import PdfReader  # imported here so plain-text use does not need it
         from pypdf.errors import PyPdfError

@@ -15,6 +15,7 @@ INDEX_PATH = Path("jobs_index.npz")
 
 
 def get_index(embedder):
+    """The saved index if it is still good, otherwise a freshly built one (which is then saved)."""
     jobs = load_jobs()
     if INDEX_PATH.exists():
         try:
@@ -27,6 +28,7 @@ def get_index(embedder):
 
 
 def describe(job):
+    """One line for a job: id, title, company, then place, type and pay in brackets."""
     place = job["location"] + (" / remote ok" if job["remote"] and job["location"] != "Remote" else "")
     return f"{job['id']}  {job['title']} @ {job['company']}  [{place}, {job['type']}, INR {job['stipend']:,}/mo]"
 
@@ -62,6 +64,7 @@ def nothing_found(args):
 
 
 def print_json(results):
+    """Print as indented JSON, keeping non-English letters readable."""
     print(json.dumps(results, indent=2, ensure_ascii=False))
 
 
@@ -91,6 +94,7 @@ def add_result_options(p):
 
 
 def main(argv=None):
+    """Run the command line. `argv` is a list of arguments; None means use sys.argv."""
     parser = argparse.ArgumentParser(prog="jobmatch", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 

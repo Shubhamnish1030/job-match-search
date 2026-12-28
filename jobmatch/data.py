@@ -6,6 +6,7 @@ DEFAULT_JOBS = Path(__file__).resolve().parent.parent / "data" / "jobs.json"
 
 
 def load_jobs(path=DEFAULT_JOBS):
+    """The postings as a list of dicts, in file order. Defaults to data/jobs.json."""
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 

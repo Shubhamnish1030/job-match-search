@@ -7,10 +7,17 @@ TOKEN = re.compile(r"[a-z0-9+#./]+")
 
 
 def tokenize(text):
+    """Lowercase words of the text. Keeps + # . / inside a word, so 'c++', 'node.js' and 'ci/cd' stay whole."""
     return [t.strip("./") for t in TOKEN.findall(text.lower()) if t.strip("./")]
 
 
 class BM25:
+    """Scores documents against a query by the words they share.
+
+    A word counts for more when few documents contain it (idf), and a long
+    document needs more repeats of a word than a short one to score the same.
+    """
+
     def __init__(self, documents, k1=1.5, b=0.75):
         self.k1, self.b = k1, b
         self.docs = [Counter(tokenize(d)) for d in documents]
@@ -21,6 +28,7 @@ class BM25:
         self.idf = {t: math.log(1 + (n - c + 0.5) / (c + 0.5)) for t, c in df.items()}
 
     def scores(self, query):
+        """One score per document, in the order they were given. 0.0 means no shared word."""
         out = []
         for doc, length in zip(self.docs, self.lengths):
             score = 0.0

@@ -12,15 +12,19 @@ def normalize(vectors):
 
 
 class Embedder:
+    """Turns text into unit vectors with the local model. Creating one loads the model."""
+
     def __init__(self, model_name=MODEL_NAME):
         from fastembed import TextEmbedding  # imported here so tests don't need it
 
         self.model = TextEmbedding(model_name)
 
     def embed_documents(self, texts):
+        """One unit vector per text, as a matrix with one row for each text."""
         return normalize(list(self.model.embed(list(texts))))
 
     def embed_query(self, text):
+        """The unit vector for one search query (or a resume)."""
         # bge models expect a short instruction in front of search queries;
         # query_embed adds it.
         return normalize(list(self.model.query_embed([text])))[0]

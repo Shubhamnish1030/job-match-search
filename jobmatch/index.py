@@ -35,16 +35,20 @@ def top_k(jobs, scores, k, allowed=None):
 
 
 class JobIndex:
+    """The jobs and one unit vector for each, row i of `vectors` belonging to `jobs[i]`."""
+
     def __init__(self, jobs, vectors):
         self.jobs = jobs
         self.vectors = np.asarray(vectors, dtype=np.float32)  # shape (n_jobs, dim)
 
     @classmethod
     def build(cls, jobs, embedder):
+        """Embed every job and return a new index. This is the slow step."""
         vectors = embedder.embed_documents([job_text(j) for j in jobs])
         return cls(jobs, vectors)
 
     def save(self, path):
+        """Write the vectors, job ids and fingerprint to an .npz file, so the next run can skip embedding."""
         # The fingerprint lets load() notice that a job was edited after the index was built.
         np.savez(
             path,
@@ -55,6 +59,7 @@ class JobIndex:
 
     @classmethod
     def load(cls, path, jobs):
+        """Read an index saved by save(). Raises ValueError if it is damaged or no longer fits `jobs`."""
         try:
             saved = np.load(path)  # an .npz file is a zip archive of arrays
             ids = [str(i) for i in saved["ids"]]
