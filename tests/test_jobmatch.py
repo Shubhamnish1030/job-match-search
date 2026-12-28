@@ -7,7 +7,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
-from jobmatch.match import ALIASES, Preferences, explain, has_skill, match, mentions_skill, skill_overlap
+from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, explain, has_skill, match, mentions_skill, skill_overlap
 
 
 @pytest.fixture(scope="module")
@@ -197,6 +197,42 @@ def test_skill_overlap_raises_the_score(index, embedder):
     assert top["job"]["id"] == "J24"
     assert top["missing_skills"] == []
     assert top["score"] > 0.7 * top["similarity"]  # the skill term added something
+
+
+TWO_JOBS = [
+    {"id": "A", "remote": True, "location": "Remote", "type": "internship", "stipend": 10000,
+     "skills": ["python", "sql", "spark", "airflow"]},
+    {"id": "B", "remote": True, "location": "Remote", "type": "internship", "stipend": 10000, "skills": []},
+]
+
+
+class OneVectorEmbedder:
+    """Every text gets the same vector, so the similarities below are known in advance."""
+
+    def embed_query(self, text):
+        return np.array([1.0, 0.0], dtype=np.float32)
+
+
+def test_match_score_is_the_weighted_sum_of_similarity_and_skill_coverage():
+    index = JobIndex(TWO_JOBS, np.array([[0.5, 0.0], [0.6, 0.0]], dtype=np.float32))  # similarity 0.5 and 0.6
+    by_id = {r["job"]["id"]: r for r in match("Python and SQL", index, OneVectorEmbedder())}
+    assert by_id["A"]["similarity"] == pytest.approx(0.5)
+    assert by_id["A"]["matched_skills"] == ["python", "sql"]  # 2 of 4 skills: coverage 0.5
+    assert by_id["A"]["score"] == pytest.approx(SEMANTIC_WEIGHT * 0.5 + SKILL_WEIGHT * 0.5, abs=1e-4)
+    assert SEMANTIC_WEIGHT + SKILL_WEIGHT == pytest.approx(1.0)
+
+
+def test_match_scores_a_job_without_listed_skills_on_similarity_alone():
+    index = JobIndex(TWO_JOBS, np.array([[0.5, 0.0], [0.6, 0.0]], dtype=np.float32))
+    by_id = {r["job"]["id"]: r for r in match("Python and SQL", index, OneVectorEmbedder())}
+    assert by_id["B"]["matched_skills"] == [] and by_id["B"]["missing_skills"] == []
+    assert by_id["B"]["score"] == pytest.approx(SEMANTIC_WEIGHT * 0.6, abs=1e-4)  # no division by zero
+
+
+def test_match_lets_skill_coverage_overtake_a_slightly_higher_similarity():
+    index = JobIndex(TWO_JOBS, np.array([[0.5, 0.0], [0.6, 0.0]], dtype=np.float32))
+    results = match("Python and SQL", index, OneVectorEmbedder())
+    assert [r["job"]["id"] for r in results] == ["A", "B"]  # 0.50 against 0.42
 
 
 def test_match_returns_nothing_when_no_job_fits(index, embedder):
