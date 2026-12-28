@@ -83,6 +83,7 @@ python -m jobmatch search "train models" --type internship --location Pune   # s
 python -m jobmatch search "kubernetes on call" --hybrid                       # mix in keyword matches
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python -m jobmatch match path/to/resume.pdf                                   # a PDF works too
+python -m jobmatch search "work with data" --skill sql --skill python         # only jobs that list both skills
 python -m jobmatch match data/sample_resume.txt --min-score 0.7               # hide weak matches
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
 python -m jobmatch show J05                                                   # one posting in full

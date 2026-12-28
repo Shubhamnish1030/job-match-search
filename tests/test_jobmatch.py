@@ -153,6 +153,14 @@ def test_preferences_filter():
     assert not Preferences(min_stipend=50000).allows(onsite)
 
 
+def test_preferences_can_require_skills():
+    job = {"remote": True, "location": "Remote", "type": "full-time", "stipend": 90000, "skills": ["python", "sql"]}
+    assert Preferences(skills=("python",)).allows(job)
+    assert Preferences(skills=("SQL", " python ")).allows(job)  # case and spaces do not matter
+    assert not Preferences(skills=("python", "go")).allows(job)  # every skill asked for must be listed
+    assert not Preferences(skills=("py",)).allows(job)  # part of a skill name is not enough
+
+
 def test_match_applies_preferences_and_sorts(index, embedder):
     prefs = Preferences(job_type="internship", min_stipend=50000)
     results = match("python llm sql agent", index, embedder, prefs, k=50)

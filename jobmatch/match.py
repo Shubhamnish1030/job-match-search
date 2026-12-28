@@ -13,6 +13,7 @@ class Preferences:
     remote_only: bool = False
     job_type: str | None = None   # "internship" or "full-time"
     min_stipend: int = 0          # INR per month
+    skills: tuple = ()            # skills the job must list, all of them
 
     def allows(self, job):
         if self.remote_only and not job["remote"]:
@@ -21,7 +22,13 @@ class Preferences:
             return False
         if self.job_type and job["type"] != self.job_type:
             return False
-        return job["stipend"] >= self.min_stipend
+        if job["stipend"] < self.min_stipend:
+            return False
+        if self.skills:
+            listed = {s.lower() for s in job["skills"]}
+            if any(wanted.strip().lower() not in listed for wanted in self.skills):
+                return False
+        return True
 
 
 def has_skill(text, skill):

@@ -90,6 +90,19 @@ def test_search_location_keeps_that_city_and_remote_jobs(run):
     assert all(jobs[i]["location"] == "Pune" or jobs[i]["remote"] for i in ids)
 
 
+@pytest.mark.parametrize("command", [("search", "backend services"), ("match", "data/sample_resume.txt")])
+def test_skill_option_keeps_only_jobs_that_list_every_skill(run, command):
+    jobs = load_jobs()
+    results = json.loads(run(*command, "-k", "50", "--skill", "Python", "--skill", "sql", "--json"))
+    expected = {j["id"] for j in jobs if "python" in j["skills"] and "sql" in j["skills"]}
+    assert expected and len(expected) < len(jobs)
+    assert {r["job"]["id"] for r in results} == expected
+
+
+def test_skill_option_with_an_unlisted_skill_finds_nothing(run):
+    assert run("search", "python", "--skill", "cobol") == "No jobs satisfy these preferences.\n"
+
+
 def test_search_filters_apply_before_the_top_k_cut(run):
     unfiltered = _ids(run("search", "kubernetes go controllers", "-k", "2"))
     filtered = _ids(run("search", "kubernetes go controllers", "-k", "2", "--type", "internship"))

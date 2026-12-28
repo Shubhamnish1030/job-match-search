@@ -74,6 +74,8 @@ def add_result_options(p):
     p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
     p.add_argument("--type", choices=["internship", "full-time"])
     p.add_argument("--min-stipend", type=int, default=0, help="lowest pay to show, INR per month")
+    p.add_argument("--skill", action="append", default=[], metavar="SKILL",
+                   help="only jobs that list this skill; repeat it to require several")
     p.add_argument("--min-score", type=float, default=None, metavar="SCORE",
                    help="hide results that score below this (scores run from about 0 to 1)")
     p.add_argument("--json", action="store_true", help="print the results as a JSON list")
@@ -120,7 +122,7 @@ def main(argv=None):
         return
 
     index = get_index(embedder)
-    prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend)
+    prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend, tuple(args.skill))
 
     if args.command == "search":
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
