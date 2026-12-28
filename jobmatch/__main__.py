@@ -45,6 +45,15 @@ def show_job(job_id, as_json=False):
     print(job["description"])
 
 
+def unknown_location_note(location, jobs):
+    """A hint for a --location that no posting is in (a typo, or 'Bangalore' for 'Bengaluru'), else None."""
+    cities = sorted({job["location"] for job in jobs if job["location"] != "Remote"})
+    if location.lower() in [city.lower() for city in cities] or location.lower() == "remote":
+        return None
+    return (f"Note: no posting is in {location!r}, so only remote jobs can fit. "
+            f"Cities in the data: {', '.join(cities)}.")
+
+
 def nothing_found(args):
     """The line shown in place of an empty result list."""
     if args.min_score is not None:
@@ -122,6 +131,10 @@ def main(argv=None):
         return
 
     index = get_index(embedder)
+    if args.location:
+        note = unknown_location_note(args.location, index.jobs)
+        if note:
+            print(note, file=sys.stderr)  # stderr, so --json output stays valid JSON
     prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend, tuple(args.skill))
 
     if args.command == "search":

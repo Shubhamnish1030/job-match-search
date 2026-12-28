@@ -103,6 +103,22 @@ def test_skill_option_with_an_unlisted_skill_finds_nothing(run):
     assert run("search", "python", "--skill", "cobol") == "No jobs satisfy these preferences.\n"
 
 
+@pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
+def test_a_location_no_posting_is_in_gets_a_note_on_stderr(offline_cli, capsys, command):
+    cli.main([*command, "-k", "50", "--location", "Bangalore", "--json"])
+    captured = capsys.readouterr()
+    assert captured.err.startswith("Note: no posting is in 'Bangalore', so only remote jobs can fit.")
+    assert "Bengaluru" in captured.err  # the cities that do exist are listed
+    results = json.loads(captured.out)  # the note did not get mixed into the JSON
+    assert results and all(r["job"]["remote"] for r in results)
+
+
+@pytest.mark.parametrize("location", ["Pune", "pune", "Remote"])
+def test_a_known_location_gets_no_note(offline_cli, capsys, location):
+    cli.main(["search", "python", "--location", location])
+    assert capsys.readouterr().err == ""
+
+
 def test_search_filters_apply_before_the_top_k_cut(run):
     unfiltered = _ids(run("search", "kubernetes go controllers", "-k", "2"))
     filtered = _ids(run("search", "kubernetes go controllers", "-k", "2", "--type", "internship"))
