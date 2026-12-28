@@ -175,14 +175,20 @@ $ python -m jobmatch search "study genes with code" -k 1 --json
 ## Layout
 
 ```
+data/jobs.json         the sample postings
+data/sample_resume.txt a short resume to try `match` with
+jobmatch/data.py       load the postings, turn one into the text that gets embedded
 jobmatch/embedder.py   text -> unit vector (fastembed, ONNX on CPU)
 jobmatch/index.py      build / save / load / cosine search
 jobmatch/match.py      preferences, skill overlap, scoring, explanations
+jobmatch/resume.py     read a resume from a text file or a PDF
 jobmatch/keyword.py    BM25 keyword search (eval baseline, and half of hybrid)
 jobmatch/hybrid.py     semantic + keyword scores mixed
 jobmatch/__main__.py   CLI
-evals/                 labelled queries and the comparison script
-tests/                 offline unit tests
+evals/queries.json     labelled queries: a query and the ids of the jobs that answer it
+evals/run_eval.py      the comparison script
+tests/                 offline unit tests (tests/fakes.py holds the fake embedder they use)
+jobs_index.npz         the saved index; made on first use, not in git, rebuilt when the postings change
 ```
 
 ## Limits and next steps
