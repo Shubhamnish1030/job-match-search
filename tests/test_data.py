@@ -1,11 +1,11 @@
-"""Checks on the sample data itself, so a typo in data/jobs.json fails a test."""
+"""Checks on loading the data, and on the sample data itself so a typo in data/jobs.json fails a test."""
 import json
 import re
 from pathlib import Path
 
 import pytest
 
-from jobmatch.data import load_jobs
+from jobmatch.data import job_text, load_jobs
 
 QUERIES_PATH = Path(__file__).resolve().parent.parent / "evals" / "queries.json"
 
@@ -25,6 +25,24 @@ FIELDS = {
 @pytest.fixture(scope="module")
 def jobs():
     return load_jobs()
+
+
+def test_load_jobs_reads_the_file_it_is_given(tmp_path):
+    path = tmp_path / "mine.json"
+    path.write_text('[{"id": "X1", "title": "Café Manager"}]', encoding="utf-8")
+    assert load_jobs(path) == [{"id": "X1", "title": "Café Manager"}]  # non-ASCII text survives
+
+
+def test_job_text_joins_title_description_and_skills():
+    job = {"title": "Data Analyst", "description": "Build dashboards.", "skills": ["sql", "excel"], "company": "Acme"}
+    assert job_text(job) == "Data Analyst. Build dashboards. Skills: sql, excel."
+
+
+def test_job_text_leaves_out_company_place_and_pay(jobs):
+    # only what the work is about gets embedded, so search does not match on a company or city name
+    job = jobs[0]
+    text = job_text(job)
+    assert job["company"] not in text and job["location"] not in text and str(job["stipend"]) not in text
 
 
 def test_every_job_has_exactly_the_expected_fields_with_the_right_types(jobs):
