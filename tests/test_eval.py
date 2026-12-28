@@ -1,5 +1,6 @@
 """Tests for the eval's metrics. They do not load the embedding model."""
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -99,3 +100,20 @@ def test_misses_option_adds_a_list_for_each_method(run_main):
     assert "queries have no relevant job in the top 3" in extra
     # BM25 cannot find this paraphrase: it shares no word with the posting
     assert "not found  study genes with code" in extra
+
+
+def test_json_option_prints_the_same_numbers_as_the_table(run_main):
+    table_rows = [line.split() for line in run_main().splitlines()[1:]]
+    rows = json.loads(run_main("--json"))
+    assert len(rows) == len(table_rows) == 9
+    assert set(rows[0]) == {"queries", "n", "method", "recall@1", "recall@3", "recall@5", "mrr"}
+    assert rows[0]["queries"] == "keyword-style queries" and rows[0]["n"] == 8
+    assert [row["method"] for row in rows[:3]] == ["BM25", "semantic", "hybrid"]
+    for row, cells in zip(rows, table_rows):
+        printed = [float(cell) for cell in cells[-4:]]  # R@1, R@3, R@5 and MRR as the table shows them
+        assert [row["recall@1"], row["recall@3"], row["recall@5"], row["mrr"]] == pytest.approx(printed, abs=0.005)
+
+
+def test_json_and_misses_cannot_be_combined(run_main):
+    with pytest.raises(SystemExit):
+        run_main("--json", "--misses")

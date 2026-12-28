@@ -85,7 +85,7 @@ python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python -m jobmatch match path/to/resume.pdf                                   # a PDF works too
 python -m jobmatch match data/sample_resume.txt --min-score 0.7               # hide weak matches
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
-python evals/run_eval.py
+python evals/run_eval.py                                                      # add --misses or --json
 python -m pytest -q                           # offline tests (use a fake embedder)
 ```
 

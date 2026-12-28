@@ -7,7 +7,8 @@ Metrics:
 The first 8 queries reuse words from the postings; the rest are paraphrases
 that describe the job without its keywords.
 
-Add --misses to also list the queries each method gets wrong.
+Add --misses to also list the queries each method gets wrong,
+or --json to get the numbers as JSON instead of a table.
 """
 import argparse
 import json
@@ -71,10 +72,28 @@ def print_misses(methods, queries):
             print(f"  {where:>9}  {query}")
 
 
+def summary(groups, methods, queries):
+    """The numbers of the table as plain lists and dicts, ready for json.dumps."""
+    out = []
+    for name, part in groups:
+        qs = queries[part]
+        for method, rankings in methods:
+            recall, mrr = metrics(rankings[part], qs)
+            row = {"queries": name, "n": len(qs), "method": method}
+            for k in CUTOFFS:
+                row[f"recall@{k}"] = round(recall[k], 4)
+            row["mrr"] = round(mrr, 4)
+            out.append(row)
+    return out
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Compare BM25, semantic and hybrid search on the labelled queries.")
-    parser.add_argument("--misses", action="store_true",
+    output = parser.add_mutually_exclusive_group()  # one or the other, not both
+    output.add_argument("--misses", action="store_true",
                         help=f"also list the queries where a method has no relevant job in the top {MISS_CUTOFF}")
+    output.add_argument("--json", action="store_true",
+                        help="print the numbers as a JSON list instead of a table")
     args = parser.parse_args(argv)
 
     jobs = load_jobs()
@@ -99,6 +118,9 @@ def main(argv=None):
         ("all queries", slice(None)),
     ]
     methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings), ("hybrid", hybrid_rankings)]
+    if args.json:
+        print(json.dumps(summary(groups, methods, queries), indent=2))
+        return
     print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}")
     for name, part in groups:
         qs = queries[part]
@@ -108,7 +130,6 @@ def main(argv=None):
             print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS) + f"{mrr:>6.2f}")
     if args.misses:
         print_misses(methods, queries)
-
 
 if __name__ == "__main__":
     main()
