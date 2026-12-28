@@ -11,6 +11,8 @@ def top_k(jobs, scores, k, allowed=None):
     `allowed` is an optional set of job ids to keep; other jobs are skipped.
     Jobs with equal scores stay in file order.
     """
+    if k <= 0:
+        return []
     order = np.argsort(-np.asarray(scores), kind="stable")
     results = []
     for i in order:

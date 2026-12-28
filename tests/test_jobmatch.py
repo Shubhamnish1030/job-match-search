@@ -86,6 +86,12 @@ def test_top_k_sorts_cuts_and_filters():
     assert top_k(jobs, scores, k=2, allowed=set()) == []
 
 
+def test_top_k_of_zero_or_less_is_empty():
+    jobs = [{"id": "A"}, {"id": "B"}]
+    assert top_k(jobs, [0.1, 0.9], k=0) == []
+    assert top_k(jobs, [0.1, 0.9], k=-1) == []
+
+
 def test_index_save_and_load_roundtrip(index, jobs, tmp_path):
     path = tmp_path / "index.npz"
     index.save(path)
@@ -146,6 +152,11 @@ def test_skill_overlap_raises_the_score(index, embedder):
 
 def test_match_returns_nothing_when_no_job_fits(index, embedder):
     assert match("python", index, embedder, Preferences(min_stipend=10**9)) == []
+
+
+def test_match_with_k_of_zero_or_less_returns_nothing(index, embedder):
+    assert match("python", index, embedder, k=0) == []
+    assert match("python", index, embedder, k=-1) == []
 
 
 def test_explain_mentions_matched_and_missing():

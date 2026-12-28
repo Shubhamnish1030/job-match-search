@@ -54,7 +54,7 @@ def match(resume_text, index, embedder, prefs=None, k=5):
             "missing_skills": missing,
         })
     results.sort(key=lambda r: -r["score"])
-    return results[:k]
+    return results[:max(k, 0)]  # a negative k would otherwise cut from the wrong end
 
 
 def explain(result):

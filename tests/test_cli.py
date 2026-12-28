@@ -35,6 +35,14 @@ def test_search_defaults_to_five_results(run):
     assert len(run("search", "python").splitlines()) == 5
 
 
+@pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
+@pytest.mark.parametrize("bad_k", ["0", "-3", "many"])
+def test_k_must_be_one_or_more(run, capsys, command, bad_k):
+    with pytest.raises(SystemExit):
+        run(*command, "-k", bad_k)
+    assert "must be a whole number, 1 or more" in capsys.readouterr().err
+
+
 def test_search_builds_the_index_once_and_reuses_it(run, monkeypatch):
     first = run("search", "python")
     assert cli.INDEX_PATH.exists()

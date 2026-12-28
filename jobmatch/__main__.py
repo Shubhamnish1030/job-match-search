@@ -42,8 +42,20 @@ def print_json(results):
     print(json.dumps(results, indent=2, ensure_ascii=False))
 
 
+def positive_int(text):
+    """argparse type for -k: a whole number, 1 or more."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number, 1 or more (got {text!r})")
+    return value
+
+
 def add_result_options(p):
     """The filters and output options shared by `search` and `match`."""
+    p.add_argument("-k", type=positive_int, default=5, help="how many results to show (default 5)")
     p.add_argument("--location", help="city you will work from (remote jobs always fit)")
     p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
     p.add_argument("--type", choices=["internship", "full-time"])
@@ -61,14 +73,12 @@ def main(argv=None):
 
     p = sub.add_parser("search", help="find jobs by meaning")
     p.add_argument("query")
-    p.add_argument("-k", type=int, default=5)
     p.add_argument("--hybrid", action="store_true",
                    help="mix in keyword (BM25) matches; scores then run from 0 to 1 within this query")
     add_result_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
-    p.add_argument("-k", type=int, default=5)
     add_result_options(p)
 
     args = parser.parse_args(argv)
