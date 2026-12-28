@@ -123,6 +123,20 @@ def test_index_load_rejects_a_file_saved_without_a_fingerprint(index, jobs, tmp_
         JobIndex.load(path, jobs)
 
 
+@pytest.mark.parametrize("how", ["empty", "cut off", "not an index"])
+def test_index_load_rejects_a_damaged_file(index, jobs, tmp_path, how):
+    path = tmp_path / "index.npz"
+    index.save(path)
+    if how == "empty":
+        path.write_bytes(b"")
+    elif how == "cut off":
+        path.write_bytes(path.read_bytes()[:200])
+    else:
+        np.savez(path, something_else=np.zeros(3))
+    with pytest.raises(ValueError, match="damaged"):
+        JobIndex.load(path, jobs)
+
+
 def test_has_skill_matches_whole_words_only():
     assert has_skill("I write Go and Python", "go")
     assert not has_skill("I use Google Sheets", "go")

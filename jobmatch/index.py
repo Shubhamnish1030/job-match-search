@@ -1,5 +1,6 @@
 """A tiny vector index: one matrix of job vectors, searched by cosine similarity."""
 import hashlib
+import zipfile
 
 import numpy as np
 
@@ -54,16 +55,21 @@ class JobIndex:
 
     @classmethod
     def load(cls, path, jobs):
-        saved = np.load(path)
+        try:
+            saved = np.load(path)  # an .npz file is a zip archive of arrays
+            ids = [str(i) for i in saved["ids"]]
+            vectors = saved["vectors"]
+        except (zipfile.BadZipFile, EOFError, KeyError, ValueError) as e:
+            # an empty, cut-off or foreign file, for example after an interrupted save
+            raise ValueError(f"index file {path} is damaged: rebuild it with `python -m jobmatch index`") from e
         by_id = {j["id"]: j for j in jobs}
-        ids = [str(i) for i in saved["ids"]]
         out_of_date = ValueError("index is out of date: rebuild it with `python -m jobmatch index`")
         if set(ids) != set(by_id):
             raise out_of_date  # a job was added or removed
         ordered = [by_id[i] for i in ids]
         if "fingerprint" not in saved.files or str(saved["fingerprint"]) != fingerprint(ordered):
             raise out_of_date  # a job's text was edited, so its saved vector is wrong
-        return cls(ordered, saved["vectors"])
+        return cls(ordered, vectors)
 
     def scores(self, query_vector):
         """Cosine similarity of the query against every job (vectors are unit length)."""

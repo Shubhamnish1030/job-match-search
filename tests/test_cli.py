@@ -50,6 +50,13 @@ def test_search_builds_the_index_once_and_reuses_it(run, monkeypatch):
     assert run("search", "python") == first
 
 
+def test_search_rebuilds_the_index_when_the_saved_file_is_damaged(run):
+    first = run("search", "python")
+    cli.INDEX_PATH.write_bytes(cli.INDEX_PATH.read_bytes()[:200])  # as if saving was interrupted
+    assert run("search", "python") == first
+    assert cli.INDEX_PATH.stat().st_size > 200  # a good file was saved again
+
+
 def test_search_rebuilds_the_index_after_a_job_is_edited(run, monkeypatch):
     run("search", "python")  # builds and saves the index
     edited = load_jobs()
