@@ -4,6 +4,25 @@ import numpy as np
 from .data import job_text
 
 
+def top_k(jobs, scores, k, allowed=None):
+    """The k best (job, score) pairs, best first.
+
+    `scores` holds one score per job, in the same order as `jobs`.
+    `allowed` is an optional set of job ids to keep; other jobs are skipped.
+    Jobs with equal scores stay in file order.
+    """
+    order = np.argsort(-np.asarray(scores), kind="stable")
+    results = []
+    for i in order:
+        job = jobs[i]
+        if allowed is not None and job["id"] not in allowed:
+            continue
+        results.append((job, float(scores[i])))
+        if len(results) == k:
+            break
+    return results
+
+
 class JobIndex:
     def __init__(self, jobs, vectors):
         self.jobs = jobs
@@ -32,14 +51,4 @@ class JobIndex:
 
     def search(self, query_vector, k=5, allowed=None):
         """Top-k (job, score). `allowed` is an optional set of job ids to keep."""
-        scores = self.scores(query_vector)
-        order = np.argsort(-scores, kind="stable")  # stable: equal scores keep file order
-        results = []
-        for i in order:
-            job = self.jobs[i]
-            if allowed is not None and job["id"] not in allowed:
-                continue
-            results.append((job, float(scores[i])))
-            if len(results) == k:
-                break
-        return results
+        return top_k(self.jobs, self.scores(query_vector), k, allowed)

@@ -2,6 +2,7 @@
 import numpy as np
 
 from .data import job_text
+from .index import top_k
 from .keyword import BM25
 
 SEMANTIC_SHARE = 0.8  # the rest of the score comes from keywords
@@ -37,13 +38,4 @@ class HybridSearch:
 
     def search(self, query, query_vector, k=5, allowed=None):
         """Top-k (job, score), the same shape JobIndex.search returns."""
-        scores = self.scores(query, query_vector)
-        results = []
-        for i in np.argsort(-scores, kind="stable"):
-            job = self.index.jobs[i]
-            if allowed is not None and job["id"] not in allowed:
-                continue
-            results.append((job, float(scores[i])))
-            if len(results) == k:
-                break
-        return results
+        return top_k(self.index.jobs, self.scores(query, query_vector), k, allowed)

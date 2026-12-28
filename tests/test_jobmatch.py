@@ -4,7 +4,7 @@ import pytest
 
 from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
-from jobmatch.index import JobIndex
+from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
 from jobmatch.match import Preferences, explain, has_skill, match, skill_overlap
 
@@ -75,6 +75,15 @@ def test_search_keeps_jobs_with_equal_scores_in_file_order():
     same = JobIndex(jobs, np.ones((40, 2), dtype=np.float32))  # every job scores the same
     results = same.search(np.array([1.0, 0.0]), k=5)
     assert [job["id"] for job, _ in results] == ["J01", "J02", "J03", "J04", "J05"]
+
+
+def test_top_k_sorts_cuts_and_filters():
+    jobs = [{"id": "A"}, {"id": "B"}, {"id": "C"}, {"id": "D"}]
+    scores = [0.1, 0.9, 0.5, 0.7]
+    assert [(job["id"], score) for job, score in top_k(jobs, scores, k=2)] == [("B", 0.9), ("D", 0.7)]
+    assert [job["id"] for job, _ in top_k(jobs, scores, k=10)] == ["B", "D", "C", "A"]  # k larger than the list
+    assert [job["id"] for job, _ in top_k(jobs, scores, k=2, allowed={"A", "C", "D"})] == ["D", "C"]
+    assert top_k(jobs, scores, k=2, allowed=set()) == []
 
 
 def test_index_save_and_load_roundtrip(index, jobs, tmp_path):
