@@ -26,5 +26,7 @@
   {"query": "turn what people say out loud into written words", "relevant": ["J37"]},
   {"query": "make sure a customer is never charged twice", "relevant": ["J38"]},
   {"query": "work out the quickest way for drivers to drop off parcels", "relevant": ["J39"]},
-  {"query": "let blind users browse our site", "relevant": ["J40"]}
+  {"query": "let blind users browse our site", "relevant": ["J40"]},
+  {"query": "catch scammers before they take money", "relevant": ["J41"]},
+  {"query": "make the app usable for people who do not read English", "relevant": ["J42"]}
 ]

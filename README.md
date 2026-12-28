@@ -4,7 +4,7 @@ Semantic job search and resume-to-job matching, small enough to read in one sitt
 
 - **Search by meaning.** "help people find the right role for them" finds the *Talent Matching Engineer* posting even though they share no keywords.
 - **Match a resume.** Ranks jobs for a candidate, respects their preferences (city, remote, internship or full-time, minimum pay) and says **why** each job was suggested.
-- **Measured.** An eval compares it with keyword search (BM25) on 28 labelled queries.
+- **Measured.** An eval compares it with keyword search (BM25) on 30 labelled queries.
 
 Runs locally on CPU with an open embedding model. No API key.
 
@@ -18,7 +18,7 @@ $ python -m jobmatch match data/sample_resume.txt --type internship --min-stipen
        why: text similarity 0.74; you have 3 of 4 listed skills (python, llm, rest apis); not found: prompt engineering
 ```
 
-The 40 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
+The 42 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
 
 ## How it works
 
@@ -38,33 +38,33 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 ## Eval: semantic vs keyword vs hybrid search
 
-`python evals/run_eval.py` runs 28 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through a hybrid of the two.
+`python evals/run_eval.py` runs 30 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through a hybrid of the two.
 
 | Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR |
 |---|---|---|---|---|---|---|
 | Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 |
-| Paraphrased ("keep servers up and get paged when they break") | 20 | BM25 | 0.25 | 0.35 | 0.50 | 0.34 |
-| | | Semantic | 0.75 | 0.95 | 1.00 | 0.86 |
-| | | Hybrid | 0.70 | 1.00 | 1.00 | 0.84 |
-| All | 28 | BM25 | 0.46 | 0.54 | 0.64 | 0.53 |
-| | | Semantic | 0.82 | 0.96 | 1.00 | 0.90 |
-| | | Hybrid | 0.79 | 1.00 | 1.00 | 0.89 |
+| Paraphrased ("keep servers up and get paged when they break") | 22 | BM25 | 0.23 | 0.27 | 0.45 | 0.30 |
+| | | Semantic | 0.73 | 0.95 | 1.00 | 0.85 |
+| | | Hybrid | 0.68 | 1.00 | 1.00 | 0.82 |
+| All | 30 | BM25 | 0.43 | 0.47 | 0.60 | 0.49 |
+| | | Semantic | 0.80 | 0.97 | 1.00 | 0.89 |
+| | | Hybrid | 0.77 | 1.00 | 1.00 | 0.87 |
 
 *recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. A job that shares no word with the query counts as not found by BM25.
 
-All three are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 20 queries and semantic search for 19 of them. Semantic search puts a relevant job first for 15 of the 20 and always has one in the top 5.
+All three are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
 
-**Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (14 of 20 against 15). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
+**Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (15 of 22 against 16). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
-`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 13 queries; these are the last two lists:
+`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 16 queries; these are the last two lists:
 
 ```
-semantic: 1 of 28 queries have no relevant job in the top 3
+semantic: 1 of 30 queries have no relevant job in the top 3
      rank 5  check that an AI model gives correct answers
 
-hybrid: 0 of 28 queries have no relevant job in the top 3
+hybrid: 0 of 30 queries have no relevant job in the top 3
 ```
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
