@@ -1,9 +1,13 @@
 """Checks on the sample data itself, so a typo in data/jobs.json fails a test."""
+import json
 import re
+from pathlib import Path
 
 import pytest
 
 from jobmatch.data import load_jobs
+
+QUERIES_PATH = Path(__file__).resolve().parent.parent / "evals" / "queries.json"
 
 FIELDS = {
     "id": str,
@@ -63,3 +67,28 @@ def test_a_job_located_in_remote_is_marked_remote(jobs):
     for job in jobs:
         if job["location"] == "Remote":
             assert job["remote"], job["id"]
+
+
+@pytest.fixture(scope="module")
+def queries():
+    return json.loads(QUERIES_PATH.read_text(encoding="utf-8"))
+
+
+def test_every_eval_query_has_text_and_a_list_of_relevant_jobs(queries):
+    for q in queries:
+        assert set(q) == {"query", "relevant"}, q
+        assert type(q["query"]) is str and q["query"].strip(), q
+        assert type(q["relevant"]) is list and q["relevant"], q["query"]
+        assert len(set(q["relevant"])) == len(q["relevant"]), q["query"]
+
+
+def test_eval_queries_only_name_jobs_that_exist(jobs, queries):
+    known = {job["id"] for job in jobs}
+    for q in queries:
+        unknown = set(q["relevant"]) - known
+        assert not unknown, f"{q['query']!r} names {sorted(unknown)}"
+
+
+def test_no_eval_query_is_listed_twice(queries):
+    texts = [q["query"].lower() for q in queries]
+    assert len(set(texts)) == len(texts)
