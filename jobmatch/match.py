@@ -25,8 +25,13 @@ class Preferences:
 
 
 def has_skill(text, skill):
-    """True if the skill appears in the text as a whole word ('go' must not match 'google')."""
-    return re.search(r"(?<![a-z0-9])" + re.escape(skill.lower()) + r"(?![a-z0-9])", text.lower()) is not None
+    """True if the skill appears in the text as a whole word.
+
+    'go' must not match 'google', and 'c' must not match 'c++' or 'c#'.
+    """
+    before = r"(?<![a-z0-9])"   # no letter or digit right before the skill
+    after = r"(?![a-z0-9+#])"   # no letter, digit, + or # right after it
+    return re.search(before + re.escape(skill.lower()) + after, text.lower()) is not None
 
 
 def skill_overlap(resume_text, job):

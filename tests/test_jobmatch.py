@@ -115,6 +115,14 @@ def test_has_skill_matches_whole_words_only():
     assert has_skill("built CI/CD pipelines", "ci/cd")
 
 
+def test_has_skill_does_not_mistake_c_plus_plus_or_c_sharp_for_c():
+    assert not has_skill("C++ and C# experience", "c")
+    assert has_skill("C++ and C# experience", "c#")
+    assert has_skill("Embedded C, RTOS", "c")
+    assert has_skill("I write C.", "c")
+    assert has_skill("C/C++ firmware", "c") and has_skill("C/C++ firmware", "c++")
+
+
 def test_skill_overlap_splits_matched_and_missing():
     job = {"skills": ["python", "docker", "spark"]}
     matched, missing = skill_overlap("Python services in Docker", job)
