@@ -50,6 +50,16 @@ def test_search_builds_the_index_once_and_reuses_it(run, monkeypatch):
     assert run("search", "python") == first
 
 
+def test_search_rebuilds_the_index_after_a_job_is_edited(run, monkeypatch):
+    run("search", "python")  # builds and saves the index
+    edited = load_jobs()
+    edited[10]["title"] = "Zebra Keeper"
+    edited[10]["description"] = "Feed the zebra."
+    monkeypatch.setattr(cli, "load_jobs", lambda: edited)
+    top = run("search", "zebra keeper", "-k", "1")
+    assert "Zebra Keeper" in top  # the saved vectors were not reused
+
+
 def _ids(output):
     return [line.split()[1] for line in output.splitlines()]
 

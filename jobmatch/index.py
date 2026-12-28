@@ -1,7 +1,15 @@
 """A tiny vector index: one matrix of job vectors, searched by cosine similarity."""
+import hashlib
+
 import numpy as np
 
 from .data import job_text
+
+
+def fingerprint(jobs):
+    """A short code that changes whenever the text of any of these jobs changes."""
+    text = "\n".join(job_text(j) for j in jobs)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def top_k(jobs, scores, k, allowed=None):
@@ -36,16 +44,26 @@ class JobIndex:
         return cls(jobs, vectors)
 
     def save(self, path):
-        np.savez(path, vectors=self.vectors, ids=np.array([j["id"] for j in self.jobs]))
+        # The fingerprint lets load() notice that a job was edited after the index was built.
+        np.savez(
+            path,
+            vectors=self.vectors,
+            ids=np.array([j["id"] for j in self.jobs]),
+            fingerprint=np.array(fingerprint(self.jobs)),
+        )
 
     @classmethod
     def load(cls, path, jobs):
         saved = np.load(path)
         by_id = {j["id"]: j for j in jobs}
         ids = [str(i) for i in saved["ids"]]
+        out_of_date = ValueError("index is out of date: rebuild it with `python -m jobmatch index`")
         if set(ids) != set(by_id):
-            raise ValueError("index is out of date: rebuild it with `python -m jobmatch index`")
-        return cls([by_id[i] for i in ids], saved["vectors"])
+            raise out_of_date  # a job was added or removed
+        ordered = [by_id[i] for i in ids]
+        if "fingerprint" not in saved.files or str(saved["fingerprint"]) != fingerprint(ordered):
+            raise out_of_date  # a job's text was edited, so its saved vector is wrong
+        return cls(ordered, saved["vectors"])
 
     def scores(self, query_vector):
         """Cosine similarity of the query against every job (vectors are unit length)."""

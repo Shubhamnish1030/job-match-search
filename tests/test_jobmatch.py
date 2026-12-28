@@ -107,6 +107,22 @@ def test_index_load_rejects_stale_index(index, jobs, tmp_path):
         JobIndex.load(path, jobs[:-1])
 
 
+def test_index_load_rejects_an_index_built_before_a_job_was_edited(index, jobs, tmp_path):
+    path = tmp_path / "index.npz"
+    index.save(path)
+    edited = [dict(job) for job in jobs]
+    edited[0]["description"] = "A completely different job now."
+    with pytest.raises(ValueError, match="out of date"):
+        JobIndex.load(path, edited)
+
+
+def test_index_load_rejects_a_file_saved_without_a_fingerprint(index, jobs, tmp_path):
+    path = tmp_path / "index.npz"
+    np.savez(path, vectors=index.vectors, ids=np.array([j["id"] for j in jobs]))  # the old file format
+    with pytest.raises(ValueError, match="out of date"):
+        JobIndex.load(path, jobs)
+
+
 def test_has_skill_matches_whole_words_only():
     assert has_skill("I write Go and Python", "go")
     assert not has_skill("I use Google Sheets", "go")
