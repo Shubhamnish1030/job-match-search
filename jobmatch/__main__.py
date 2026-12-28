@@ -82,6 +82,8 @@ def main(argv=None):
     add_result_options(p)
 
     args = parser.parse_args(argv)
+    if args.command == "search" and not args.query.strip():
+        sys.exit("The search query is empty. Describe the job you are looking for.")
     resume = None
     if args.command == "match":
         try:

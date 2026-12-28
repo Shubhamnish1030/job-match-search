@@ -43,6 +43,13 @@ def test_k_must_be_one_or_more(run, capsys, command, bad_k):
     assert "must be a whole number, 1 or more" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("query", ["", "   "])
+def test_search_refuses_an_empty_query(run, query):
+    with pytest.raises(SystemExit) as exit_info:
+        run("search", query)
+    assert str(exit_info.value.code).startswith("The search query is empty.")
+
+
 def test_search_builds_the_index_once_and_reuses_it(run, monkeypatch):
     first = run("search", "python")
     assert cli.INDEX_PATH.exists()
