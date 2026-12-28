@@ -33,7 +33,7 @@ class JobIndex:
     def search(self, query_vector, k=5, allowed=None):
         """Top-k (job, score). `allowed` is an optional set of job ids to keep."""
         scores = self.scores(query_vector)
-        order = np.argsort(-scores)
+        order = np.argsort(-scores, kind="stable")  # stable: equal scores keep file order
         results = []
         for i in order:
             job = self.jobs[i]

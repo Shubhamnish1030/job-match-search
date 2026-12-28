@@ -70,6 +70,13 @@ def test_search_respects_allowed_ids(index, embedder):
     assert {job["id"] for job, _ in results} <= {"J01", "J02"}
 
 
+def test_search_keeps_jobs_with_equal_scores_in_file_order():
+    jobs = [{"id": f"J{n:02d}"} for n in range(1, 41)]
+    same = JobIndex(jobs, np.ones((40, 2), dtype=np.float32))  # every job scores the same
+    results = same.search(np.array([1.0, 0.0]), k=5)
+    assert [job["id"] for job, _ in results] == ["J01", "J02", "J03", "J04", "J05"]
+
+
 def test_index_save_and_load_roundtrip(index, jobs, tmp_path):
     path = tmp_path / "index.npz"
     index.save(path)
