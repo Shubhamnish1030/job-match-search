@@ -63,6 +63,13 @@ def test_a_file_that_is_not_really_a_pdf_is_an_error(tmp_path):
         read_resume(path)
 
 
+def test_a_file_that_is_not_text_is_an_error(tmp_path):
+    path = tmp_path / "resume.docx"
+    path.write_bytes(b"PK\x03\x04\xff\xfe binary, not text")
+    with pytest.raises(ValueError, match="resume.docx is not plain text"):
+        read_resume(path)
+
+
 def test_empty_text_file_is_an_error(tmp_path):
     path = tmp_path / "empty.txt"
     path.write_text("  \n", encoding="utf-8")

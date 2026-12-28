@@ -28,7 +28,13 @@ def read_resume(path):
                 "export the resume as a text PDF or save it as .txt."
             )
         return text
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        # for example a .docx file: it is a zip archive, not text
+        raise ValueError(
+            f"{path.name} is not plain text. Save the resume as .txt (UTF-8) or as a PDF."
+        ) from e
     if not text.strip():
         raise ValueError(f"{path.name} is empty.")
     return text
