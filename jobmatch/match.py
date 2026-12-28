@@ -5,6 +5,16 @@ from dataclasses import dataclass
 SEMANTIC_WEIGHT = 0.7
 SKILL_WEIGHT = 0.3
 
+# Other ways a resume may spell a skill. The key is the name the postings use.
+ALIASES = {
+    "postgresql": ["postgres"],
+    "kubernetes": ["k8s"],
+    "go": ["golang"],
+    "node.js": ["nodejs"],
+    "rest apis": ["rest api"],
+    "llm": ["llms"],
+}
+
 
 @dataclass
 class Preferences:
@@ -41,8 +51,15 @@ def has_skill(text, skill):
     return re.search(before + re.escape(skill.lower()) + after, text.lower()) is not None
 
 
+def mentions_skill(text, skill):
+    """True if the text names the skill, by the posting's spelling or one listed in ALIASES."""
+    spellings = [skill] + ALIASES.get(skill.lower(), [])
+    return any(has_skill(text, spelling) for spelling in spellings)
+
+
 def skill_overlap(resume_text, job):
-    matched = [s for s in job["skills"] if has_skill(resume_text, s)]
+    """Split the job's skills into (found in the resume, not found), keeping the posting's order."""
+    matched = [s for s in job["skills"] if mentions_skill(resume_text, s)]
     missing = [s for s in job["skills"] if s not in matched]
     return matched, missing
 

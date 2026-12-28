@@ -187,10 +187,10 @@ tests/                 offline unit tests
 
 ## Limits and next steps
 
-- Skill matching is exact text. "Postgres" on a resume does not match "postgresql" in a posting.
+- Skill matching is exact text plus a short hand-written list of other spellings (`ALIASES` in [`jobmatch/match.py`](jobmatch/match.py): "Postgres" counts as `postgresql`, "k8s" as `kubernetes`). A skill written any other way is not found.
 - The 0.7 / 0.3 weights are hand-picked, not learned.
 - PDF resumes need a text layer. A scanned image has no text to read, and there is no OCR.
-- Next: a cross-encoder re-ranker on the top results, skill synonyms, and an LLM-written explanation.
+- Next: a cross-encoder re-ranker on the top results, a fuller skill synonym list, and an LLM-written explanation.
 
 ## License
 

@@ -7,7 +7,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
-from jobmatch.match import Preferences, explain, has_skill, match, skill_overlap
+from jobmatch.match import ALIASES, Preferences, explain, has_skill, match, mentions_skill, skill_overlap
 
 
 @pytest.fixture(scope="module")
@@ -139,6 +139,28 @@ def test_skill_overlap_splits_matched_and_missing():
     matched, missing = skill_overlap("Python services in Docker", job)
     assert matched == ["python", "docker"]
     assert missing == ["spark"]
+
+
+def test_mentions_skill_accepts_the_other_spellings_in_aliases():
+    assert mentions_skill("Postgres and K8s in production", "postgresql")
+    assert mentions_skill("Postgres and K8s in production", "kubernetes")
+    assert mentions_skill("Golang services", "go")
+    assert mentions_skill("Built a REST API", "rest apis")
+    assert mentions_skill("PostgreSQL 16", "postgresql")  # the posting's own spelling still works
+    assert not mentions_skill("Golang services", "kubernetes")
+    assert not mentions_skill("I use Google Sheets", "go")  # aliases are whole words too
+
+
+def test_skill_overlap_counts_an_alias_as_matched():
+    job = {"skills": ["postgresql", "kubernetes", "spark"]}
+    matched, missing = skill_overlap("Ran Postgres on k8s", job)
+    assert matched == ["postgresql", "kubernetes"]  # reported under the posting's name
+    assert missing == ["spark"]
+
+
+def test_every_alias_is_for_a_skill_some_posting_lists(jobs):
+    listed = {skill for job in jobs for skill in job["skills"]}
+    assert set(ALIASES) <= listed
 
 
 def test_preferences_filter():
