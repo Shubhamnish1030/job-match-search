@@ -1,5 +1,6 @@
 """Command line: python -m jobmatch {index,search,match,gaps,show,profile}"""
 import argparse
+import difflib
 import json
 import sys
 from dataclasses import asdict
@@ -9,8 +10,8 @@ from .data import load_jobs
 from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
-from .match import Preferences, explain, match, skill_gaps
-from .profile import parse_profile, profile_query
+from .match import Preferences, canonical_skill, explain, match, skill_gaps
+from .profile import known_skills, parse_profile, profile_query
 from .resume import read_resume
 
 INDEX_PATH = Path("jobs_index.npz")
@@ -75,6 +76,16 @@ def unknown_location_note(location, jobs):
         return None
     return (f"Note: no posting is in {location!r}, so only remote jobs can fit. "
             f"Cities in the data: {', '.join(cities)}.")
+
+
+def unknown_skill_note(skill, jobs):
+    """A hint for a --skill that no posting lists, with the nearest skill names if any, else None."""
+    listed = known_skills(jobs)
+    if canonical_skill(skill) in listed:
+        return None
+    close = difflib.get_close_matches(canonical_skill(skill), listed, n=3, cutoff=0.7)
+    hint = f" Did you mean: {', '.join(close)}?" if close else " `python -m jobmatch show <id>` prints a posting's skills."
+    return f"Note: no posting lists the skill {skill!r}, so nothing can match.{hint}"
 
 
 def nothing_found(args):
@@ -186,6 +197,10 @@ def main(argv=None):
         note = unknown_location_note(args.location, index.jobs)
         if note:
             print(note, file=sys.stderr)  # stderr, so --json output stays valid JSON
+    for skill in args.skill:
+        note = unknown_skill_note(skill, index.jobs)
+        if note:
+            print(note, file=sys.stderr)
     prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend, tuple(args.skill))
 
     if args.command == "search":

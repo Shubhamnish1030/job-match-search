@@ -109,6 +109,25 @@ def test_skill_option_with_an_unlisted_skill_finds_nothing(run):
     assert run("search", "python", "--skill", "cobol") == "No jobs satisfy these preferences.\n"
 
 
+def test_a_misspelt_skill_gets_a_note_that_suggests_the_nearest_names(offline_cli, capsys):
+    cli.main(["search", "python", "--skill", "pythn", "--skill", "sql", "--json"])
+    captured = capsys.readouterr()
+    assert captured.err == "Note: no posting lists the skill 'pythn', so nothing can match. Did you mean: python?\n"
+    assert json.loads(captured.out) == []
+
+
+def test_a_skill_nothing_resembles_gets_a_note_without_suggestions(offline_cli, capsys):
+    cli.main(["search", "python", "--skill", "cobol"])
+    err = capsys.readouterr().err
+    assert err.startswith("Note: no posting lists the skill 'cobol'") and "Did you mean" not in err
+
+
+@pytest.mark.parametrize("skill", ["python", "SQL", "k8s", " postgres "])
+def test_a_listed_skill_or_its_alias_gets_no_note(offline_cli, capsys, skill):
+    cli.main(["search", "python", "--skill", skill])
+    assert capsys.readouterr().err == ""
+
+
 @pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
 def test_a_location_no_posting_is_in_gets_a_note_on_stderr(offline_cli, capsys, command):
     cli.main([*command, "-k", "50", "--location", "Bangalore", "--json"])
