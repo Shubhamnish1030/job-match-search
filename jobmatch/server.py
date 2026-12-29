@@ -18,6 +18,8 @@ class ApiError(Exception):
         self.message = message
 
 
+MAX_K = 50            # the most results one request may ask for
+MAX_QUERY_CHARS = 1000
 FILTER_PARAMS = ("location", "remote_only", "type", "min_stipend", "skill")
 JOB_TYPES = ("internship", "full-time")
 
@@ -87,10 +89,28 @@ class JobAPI:
             raise ApiError(404, f"No job has the id {job_id!r}.")
         return job
 
+    def search(self, params):
+        """GET /search?q=...&k=...: the k postings closest in meaning to q."""
+        check_names(params, ("q", "k"))
+        query = (one(params, "q") or "").strip()
+        if not query:
+            raise ApiError(400, "Give the search text as 'q', for example /search?q=backend+internship.")
+        if len(query) > MAX_QUERY_CHARS:
+            raise ApiError(400, f"'q' is {len(query)} characters long; the limit is {MAX_QUERY_CHARS}.")
+        k = parse_int(params, "k", default=5, lowest=1, highest=MAX_K)
+        results = self.index.search(self.embedder.embed_query(query), k=k)
+        return 200, {
+            "query": query,
+            "count": len(results),
+            "results": [{"score": round(score, 4), "job": job} for job, score in results],
+        }
+
     def get(self, path, params):
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
         if path == "/health":
             return 200, {"status": "ok", "jobs": len(self.index.jobs)}
+        if path == "/search":
+            return self.search(params)
         if path == "/jobs":
             check_names(params, FILTER_PARAMS)
             prefs = preferences_from_params(params)

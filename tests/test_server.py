@@ -3,6 +3,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 import pytest
 
@@ -119,3 +120,35 @@ def test_jobs_that_fit_nothing_is_an_empty_list_not_an_error(base_url):
 ])
 def test_a_bad_filter_is_a_400_that_says_what_is_wrong(base_url, query, message):
     assert fetch(base_url + "/jobs?" + query)[:2] == (400, {"error": message})
+
+
+def test_search_returns_k_scored_jobs_best_first(base_url):
+    status, body, _ = fetch(base_url + "/search?q=" + quote("kubernetes go controllers") + "&k=3")
+    assert status == 200 and body["query"] == "kubernetes go controllers" and body["count"] == 3
+    scores = [r["score"] for r in body["results"]]
+    assert scores == sorted(scores, reverse=True)
+    assert body["results"][0]["job"] == next(j for j in load_jobs() if j["id"] == "J24")
+
+
+def test_search_defaults_to_five_results(base_url):
+    assert fetch(base_url + "/search?q=python")[1]["count"] == 5
+
+
+def test_search_gives_the_same_ranking_as_the_index(api, base_url):
+    expected = api.index.search(api.embedder.embed_query("train models"), k=4)
+    body = fetch(base_url + "/search?q=train+models&k=4")[1]
+    assert [r["job"]["id"] for r in body["results"]] == [job["id"] for job, _ in expected]
+
+
+@pytest.mark.parametrize("query, message", [
+    ("", "Give the search text as 'q', for example /search?q=backend+internship."),
+    ("q=+++", "Give the search text as 'q', for example /search?q=backend+internship."),
+    ("q=python&k=0", "'k' must be from 1 to 50, not 0."),
+    ("q=python&k=51", "'k' must be from 1 to 50, not 51."),
+    ("q=python&k=many", "'k' must be a whole number, not 'many'."),
+    ("q=python&q=go", "Give 'q' once, not 2 times."),
+    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k."),
+    ("q=" + "x" * 1001, "'q' is 1001 characters long; the limit is 1000."),
+])
+def test_a_bad_search_request_is_a_400_that_says_what_is_wrong(base_url, query, message):
+    assert fetch(base_url + "/search?" + query)[:2] == (400, {"error": message})
