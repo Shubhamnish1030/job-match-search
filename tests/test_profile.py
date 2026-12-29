@@ -1,8 +1,10 @@
 """Tests for reading a candidate profile out of resume text."""
 from pathlib import Path
 
+import pytest
+
 from jobmatch.data import load_jobs
-from jobmatch.profile import extract_skills, known_skills
+from jobmatch.profile import extract_skills, known_skills, stated_years
 
 SAMPLE = (Path(__file__).resolve().parent.parent / "data" / "sample_resume.txt").read_text(encoding="utf-8")
 JOBS = [
@@ -31,3 +33,30 @@ def test_extract_skills_from_the_sample_resume():
     for expected in ["python", "llm", "sql", "tool calling", "go", "kubernetes", "mysql", "docker", "postgresql"]:
         assert expected in skills
     assert "javascript" not in skills and "c" not in skills
+
+
+@pytest.mark.parametrize("text, years", [
+    ("3 years of experience in backend work", 3.0),
+    ("5+ years building data pipelines", 5.0),
+    ("2.5 yrs at a startup", 2.5),
+    ("Interned for 6 months", 0.5),
+    ("18 months as a contractor, part of 4 years in total", 4.0),
+    ("1 year of Python", 1.0),
+])
+def test_stated_years_reads_years_and_months(text, years):
+    assert stated_years(text) == years
+
+
+@pytest.mark.parametrize("text", [
+    "Third-year B.Tech student",
+    "I am 21 years old",
+    "Graduating in 2027",
+    "A 4-year degree",
+    "",
+])
+def test_stated_years_is_none_when_no_length_of_time_is_given(text):
+    assert stated_years(text) is None
+
+
+def test_the_sample_resume_states_no_years():
+    assert stated_years(SAMPLE) is None
