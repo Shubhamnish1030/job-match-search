@@ -30,5 +30,7 @@
   {"query": "catch scammers before they take money", "style": "paraphrase", "relevant": ["J41"]},
   {"query": "make the app usable for people who do not read English", "style": "paraphrase", "relevant": ["J42"]},
   {"query": "reply to users who write in when the product stops working", "style": "paraphrase", "relevant": ["J43"]},
-  {"query": "translate a programming language into instructions a processor runs", "style": "paraphrase", "relevant": ["J44"]}
+  {"query": "translate a programming language into instructions a processor runs", "style": "paraphrase", "relevant": ["J44"]},
+  {"query": "get machines to drive themselves around a building", "style": "paraphrase", "relevant": ["J45"]},
+  {"query": "estimate future sales from past numbers", "style": "paraphrase", "relevant": ["J46"]}
 ]
