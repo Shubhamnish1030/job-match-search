@@ -1,4 +1,4 @@
-"""Command line: python -m jobmatch {index,search,match,gaps,list,skills,show,profile}"""
+"""Command line: python -m jobmatch {index,search,match,gaps,similar,list,skills,show,profile}"""
 import argparse
 import difflib
 import json
@@ -217,6 +217,10 @@ def main(argv=None):
                    help="compare jobs with the interests and skills read from the resume, not with its whole text")
     add_result_options(p)
 
+    p = sub.add_parser("similar", help="find the postings most like a given one")
+    p.add_argument("job_id", help="the id of the posting to start from, for example J05")
+    add_result_options(p)
+
     p = sub.add_parser("gaps", help="list the skills a resume lacks for its best matches")
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
     add_result_options(p)
@@ -268,13 +272,18 @@ def main(argv=None):
     index = get_index(embedder)
     prefs = preferences_from(args, index.jobs)
 
-    if args.command == "search":
+    if args.command in ("search", "similar"):
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
-        query_vector = embedder.embed_query(args.query)
-        if args.hybrid:
+        if args.command == "similar":
+            try:
+                results = index.similar(args.job_id.strip().upper(), k=args.k, allowed=allowed)
+            except KeyError:
+                sys.exit(f"No job has the id {args.job_id!r}.")
+        elif args.hybrid:
+            query_vector = embedder.embed_query(args.query)
             results = HybridSearch(index).search(args.query, query_vector, k=args.k, allowed=allowed)
         else:
-            results = index.search(query_vector, k=args.k, allowed=allowed)
+            results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
         if args.min_score is not None:
             results = [(job, score) for job, score in results if score >= args.min_score]
         if args.json:

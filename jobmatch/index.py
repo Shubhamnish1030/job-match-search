@@ -83,3 +83,17 @@ class JobIndex:
     def search(self, query_vector, k=5, allowed=None):
         """Top-k (job, score). `allowed` is an optional set of job ids to keep."""
         return top_k(self.jobs, self.scores(query_vector), k, allowed)
+
+    def similar(self, job_id, k=5, allowed=None):
+        """Top-k (job, score) most like the posting with this id, which itself is left out.
+
+        Uses the vectors already in the index, so nothing is embedded.
+        Raises KeyError if no job has the id.
+        """
+        row = next((i for i, job in enumerate(self.jobs) if job["id"] == job_id), None)
+        if row is None:
+            raise KeyError(job_id)
+        others = {job["id"] for job in self.jobs if job["id"] != job_id}
+        if allowed is not None:
+            others &= set(allowed)
+        return top_k(self.jobs, self.scores(self.vectors[row]), k, others)

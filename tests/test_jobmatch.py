@@ -58,6 +58,25 @@ def test_search_keeps_jobs_with_equal_scores_in_file_order():
     assert [job["id"] for job, _ in results] == ["J01", "J02", "J03", "J04", "J05"]
 
 
+def test_similar_ranks_the_other_jobs_and_leaves_out_the_job_itself(index):
+    results = index.similar("J07", k=3)  # DevOps Intern: linux, docker, kubernetes, ci/cd
+    ids = [job["id"] for job, _ in results]
+    assert len(ids) == 3 and "J07" not in ids
+    scores = [score for _, score in results]
+    assert scores == sorted(scores, reverse=True) and scores[0] > 0
+    assert set(results[0][0]["skills"]) & {"linux", "docker", "kubernetes", "ci/cd"}  # the nearest shares a skill
+
+
+def test_similar_respects_allowed_ids_and_never_returns_the_job_itself(index):
+    assert [job["id"] for job, _ in index.similar("J07", k=5, allowed={"J01", "J07"})] == ["J01"]
+    assert len(index.similar("J07", k=500)) == len(index.jobs) - 1
+
+
+def test_similar_raises_for_an_unknown_id(index):
+    with pytest.raises(KeyError):
+        index.similar("J999")
+
+
 def test_top_k_sorts_cuts_and_filters():
     jobs = [{"id": "A"}, {"id": "B"}, {"id": "C"}, {"id": "D"}]
     scores = [0.1, 0.9, 0.5, 0.7]

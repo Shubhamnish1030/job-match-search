@@ -427,3 +427,22 @@ def test_skills_counts_only_the_postings_that_fit_the_filters(run, no_model):
 
 def test_skills_says_so_when_no_posting_fits(run, no_model):
     assert run("skills", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
+
+
+def test_similar_prints_k_other_postings_best_first(run):
+    lines = run("similar", "j07", "-k", "3").splitlines()  # a lowercase id is fine
+    assert len(lines) == 3 and "J07" not in _ids("\n".join(lines))
+    scores = [float(line.split()[0]) for line in lines]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_similar_keeps_the_filters_and_json_shape_of_search(run):
+    results = json.loads(run("similar", "J07", "-k", "50", "--type", "full-time", "--json"))
+    assert results and all(r["job"]["type"] == "full-time" for r in results)
+    assert set(results[0]) == {"score", "job"}
+
+
+def test_similar_exits_with_a_message_for_an_unknown_id(run):
+    with pytest.raises(SystemExit) as exit_info:
+        run("similar", "J99")
+    assert str(exit_info.value.code) == "No job has the id 'J99'."
