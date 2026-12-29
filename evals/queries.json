@@ -32,5 +32,7 @@
   {"query": "reply to users who write in when the product stops working", "style": "paraphrase", "relevant": ["J43"]},
   {"query": "translate a programming language into instructions a processor runs", "style": "paraphrase", "relevant": ["J44"]},
   {"query": "get machines to drive themselves around a building", "style": "paraphrase", "relevant": ["J45"]},
-  {"query": "estimate future sales from past numbers", "style": "paraphrase", "relevant": ["J46"]}
+  {"query": "estimate future sales from past numbers", "style": "paraphrase", "relevant": ["J46"]},
+  {"query": "follow the law on what we may store about our users", "style": "paraphrase", "relevant": ["J47"]},
+  {"query": "software for goggles that put you inside a simulated world", "style": "paraphrase", "relevant": ["J48"]}
 ]
