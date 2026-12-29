@@ -1,10 +1,19 @@
 """Tests for reading a candidate profile out of resume text."""
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from jobmatch.data import load_jobs
-from jobmatch.profile import extract_skills, known_skills, split_sections, stated_years
+from jobmatch.profile import (
+    date_ranges,
+    extract_skills,
+    known_skills,
+    months_covered,
+    split_sections,
+    stated_years,
+    years_of_experience,
+)
 
 SAMPLE = (Path(__file__).resolve().parent.parent / "data" / "sample_resume.txt").read_text(encoding="utf-8")
 JOBS = [
@@ -104,3 +113,46 @@ def test_split_sections_needs_the_heading_alone_on_its_line():
 def test_split_sections_of_a_resume_without_headings_is_one_top_section():
     assert list(split_sections(SAMPLE)) == ["top"]
     assert split_sections("") == {}
+
+
+TODAY = date(2026, 3, 15)
+
+
+@pytest.mark.parametrize("text, months", [
+    ("Jun 2021 - Aug 2023", 27),          # both end months are included
+    ("June 2021 – August 2023", 27),
+    ("06/2021 - 08/2023", 27),
+    ("2019 to 2021", 24),                 # bare years: January to January
+    ("Jan 2026 - Present", 3),            # January, February and March 2026
+    ("2025 — current", 15),
+    ("Sept. 2022 until Dec 2022", 4),
+])
+def test_date_ranges_measures_one_period(text, months):
+    [(start, end)] = date_ranges(text, TODAY)
+    assert end - start == months
+
+
+@pytest.mark.parametrize("text", ["Aug 2023 - Jun 2021", "2021 - 2021", "call 2021-5550", "born in 1999", "v2.0 - v3.1"])
+def test_date_ranges_skips_what_is_not_a_period(text):
+    assert date_ranges(text, TODAY) == []
+
+
+def test_months_covered_counts_an_overlap_once():
+    assert months_covered([(0, 12), (6, 18)]) == 18
+    assert months_covered([(0, 12), (2, 5)]) == 12       # one inside the other
+    assert months_covered([(20, 24), (0, 12)]) == 16     # apart, and given out of order
+    assert months_covered([]) == 0
+
+
+def test_years_of_experience_adds_up_the_experience_section_and_skips_education():
+    assert years_of_experience(SECTIONED, TODAY) == 2.2  # 27 months; the 2017 - 2021 degree is left out
+
+
+def test_years_of_experience_prefers_a_stated_figure():
+    text = "4 years of experience.\nExperience\nJun 2021 - Aug 2023"
+    assert years_of_experience(text, TODAY) == 4.0
+
+
+def test_years_of_experience_is_none_when_nothing_says():
+    assert years_of_experience(SAMPLE, TODAY) is None
+    assert years_of_experience("Education\n2017 - 2021", TODAY) is None

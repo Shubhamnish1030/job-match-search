@@ -1,5 +1,6 @@
 """What a resume says about a candidate, read with plain text rules (no model, standard library only)."""
 import re
+from datetime import date
 
 from .match import mentions_skill
 
@@ -65,3 +66,69 @@ def split_sections(text):
         elif line.strip():
             sections[current].append(line.strip())
     return {name: lines for name, lines in sections.items() if lines or name != "top"}
+
+
+MONTH_NUMBERS = {name: i + 1 for i, name in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])}
+_MONTH = r"(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+|(0?[1-9]|1[0-2])/)?"
+_YEAR = r"((?:19|20)\d{2})"
+DATE_RANGE = re.compile(
+    r"(?<![\d/])" + _MONTH + _YEAR + r"\s*(?:-|–|—|to|until)\s*(?:" + _MONTH + _YEAR + r"|(present|current|now|ongoing|today))(?![\d/])",
+    re.IGNORECASE,
+)
+
+
+def _month_index(month_name, month_number, year):
+    """(months since year 0, whether a month was given). A bare year counts from its January."""
+    month = MONTH_NUMBERS.get((month_name or "").lower()) or (int(month_number) if month_number else None)
+    return int(year) * 12 + (month or 1) - 1, month is not None
+
+
+def date_ranges(text, today=None):
+    """Every "start - end" period in the text as (first month, month after the last), in months since year 0.
+
+    Understands "Jun 2021 - Aug 2023", "06/2021 - 08/2023", "2019 to 2021" and an
+    open end such as "Jan 2024 - Present", which runs up to `today`. When the end
+    names a month, that month is included; a bare end year stops at its January,
+    so "2019 - 2021" is two years. A range that ends before it starts is skipped.
+    """
+    today = today or date.today()
+    ranges = []
+    for m in DATE_RANGE.finditer(text):
+        start, _ = _month_index(m.group(1), m.group(2), m.group(3))
+        if m.group(7):
+            end = today.year * 12 + today.month  # the current month is included
+        else:
+            end, has_month = _month_index(m.group(4), m.group(5), m.group(6))
+            end += 1 if has_month else 0
+        if end > start:
+            ranges.append((start, end))
+    return ranges
+
+
+def months_covered(ranges):
+    """Total months inside the ranges, counting a month that two of them share only once."""
+    total, covered_to = 0, None
+    for start, end in sorted(ranges):
+        if covered_to is None or start > covered_to:
+            total += end - start
+            covered_to = end
+        elif end > covered_to:
+            total += end - covered_to
+            covered_to = end
+    return total
+
+
+def years_of_experience(text, today=None):
+    """Years of work experience: the stated figure if there is one, else the dated periods added up.
+
+    Dated periods are read from the experience section only, so the years of a
+    degree are not counted. A resume with neither gives None, which means
+    "not stated", not zero.
+    """
+    stated = stated_years(text)
+    if stated is not None:
+        return stated
+    lines = split_sections(text).get("experience", [])
+    months = months_covered(date_ranges("\n".join(lines), today))
+    return round(months / 12, 1) if months else None
