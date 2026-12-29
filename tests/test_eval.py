@@ -85,9 +85,9 @@ def run_main(monkeypatch, capsys):
 
 def test_main_prints_one_row_per_method_and_group(run_main):
     lines = run_main().splitlines()
-    assert len(lines) == 1 + 3 * 3  # the header, then three methods for each of three groups
+    assert len(lines) == 1 + 3 * 4  # the header, then four methods for each of three groups
     assert lines[0].split() == ["n", "method", "R@1", "R@3", "R@5", "MRR"]
-    assert [line.split()[-5] for line in lines[1:4]] == ["BM25", "semantic", "hybrid"]
+    assert [line.split()[-5] for line in lines[1:5]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
 
 
 def test_misses_option_adds_a_list_for_each_method(run_main):
@@ -95,7 +95,7 @@ def test_misses_option_adds_a_list_for_each_method(run_main):
     with_misses = run_main("--misses")
     assert with_misses.startswith(plain)  # the table is unchanged
     extra = with_misses[len(plain):]
-    for method in ("BM25", "semantic", "hybrid"):
+    for method in ("BM25", "semantic", "hybrid", "hybrid-rrf"):
         assert f"\n{method}: " in extra
     assert "queries have no relevant job in the top 3" in extra
     # BM25 cannot find this paraphrase: it shares no word with the posting
@@ -105,10 +105,10 @@ def test_misses_option_adds_a_list_for_each_method(run_main):
 def test_json_option_prints_the_same_numbers_as_the_table(run_main):
     table_rows = [line.split() for line in run_main().splitlines()[1:]]
     rows = json.loads(run_main("--json"))
-    assert len(rows) == len(table_rows) == 9
+    assert len(rows) == len(table_rows) == 12
     assert set(rows[0]) == {"queries", "n", "method", "recall@1", "recall@3", "recall@5", "mrr"}
     assert rows[0]["queries"] == "keyword-style queries" and rows[0]["n"] == 8
-    assert [row["method"] for row in rows[:3]] == ["BM25", "semantic", "hybrid"]
+    assert [row["method"] for row in rows[:4]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
     for row, cells in zip(rows, table_rows):
         printed = [float(cell) for cell in cells[-4:]]  # R@1, R@3, R@5 and MRR as the table shows them
         assert [row["recall@1"], row["recall@3"], row["recall@5"], row["mrr"]] == pytest.approx(printed, abs=0.005)

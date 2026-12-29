@@ -1,5 +1,8 @@
 """Compare keyword search (BM25), semantic search and a hybrid of the two on a small labelled query set.
 
+"hybrid" mixes the two scores 80/20; "hybrid-rrf" fuses the two rankings by
+position (reciprocal rank fusion) and has no weight to tune.
+
 Metrics:
   recall@k - share of queries where a relevant job is in the top k (k = 1, 3, 5)
   MRR      - mean of 1/rank of the first relevant job (1.0 = always ranked first)
@@ -106,18 +109,21 @@ def main(argv=None):
     embedder = Embedder()
     index = JobIndex.build(jobs, embedder)
     hybrid = HybridSearch(index)
-    semantic_rankings, hybrid_rankings = [], []
+    hybrid_rrf = HybridSearch(index, fusion="rrf")
+    semantic_rankings, hybrid_rankings, rrf_rankings = [], [], []
     for q in queries:
         vector = embedder.embed_query(q["query"])
         semantic_rankings.append([job["id"] for job, _ in index.search(vector, k=len(jobs))])
         hybrid_rankings.append([job["id"] for job, _ in hybrid.search(q["query"], vector, k=len(jobs))])
+        rrf_rankings.append([job["id"] for job, _ in hybrid_rrf.search(q["query"], vector, k=len(jobs))])
 
     groups = [
         ("keyword-style queries", slice(0, N_KEYWORD_QUERIES)),
         ("paraphrased queries", slice(N_KEYWORD_QUERIES, None)),
         ("all queries", slice(None)),
     ]
-    methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings), ("hybrid", hybrid_rankings)]
+    methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings),
+               ("hybrid", hybrid_rankings), ("hybrid-rrf", rrf_rankings)]
     if args.json:
         print(json.dumps(summary(groups, methods, queries), indent=2))
         return

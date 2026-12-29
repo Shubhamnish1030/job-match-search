@@ -38,27 +38,32 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 ## Eval: semantic vs keyword vs hybrid search
 
-`python evals/run_eval.py` runs 30 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through a hybrid of the two.
+`python evals/run_eval.py` runs 30 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
 
 | Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR |
 |---|---|---|---|---|---|---|
 | Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
 | | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 |
+| | | Hybrid (RRF) | 1.00 | 1.00 | 1.00 | 1.00 |
 | Paraphrased ("keep servers up and get paged when they break") | 22 | BM25 | 0.23 | 0.27 | 0.45 | 0.30 |
 | | | Semantic | 0.73 | 0.95 | 1.00 | 0.85 |
 | | | Hybrid | 0.68 | 1.00 | 1.00 | 0.82 |
+| | | Hybrid (RRF) | 0.41 | 0.59 | 0.73 | 0.55 |
 | All | 30 | BM25 | 0.43 | 0.47 | 0.60 | 0.49 |
 | | | Semantic | 0.80 | 0.97 | 1.00 | 0.89 |
 | | | Hybrid | 0.77 | 1.00 | 1.00 | 0.87 |
+| | | Hybrid (RRF) | 0.57 | 0.70 | 0.80 | 0.67 |
 
 *recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. A job that shares no word with the query counts as not found by BM25.
 
-All three are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
+All four are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
 
 **Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (15 of 22 against 16). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
-`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 16 queries; these are the last two lists:
+**Hybrid (RRF)** (`search --hybrid --fusion rrf`) is reciprocal rank fusion: each job gets `1 / (60 + rank)` from its place in the semantic ranking and the same from its place in the keyword ranking, and the two are added. It needs no weight and no common scale. On this set it is clearly worse than the 80/20 mix on paraphrased queries (a relevant job in the top 3 for 13 of the 22, against 22). RRF gives both rankings an equal say, and on a paraphrase the keyword ranking is mostly noise. It is here as the standard alternative, not as the recommended setting.
+
+`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 16 queries and the RRF list 9; these are the other two:
 
 ```
 semantic: 1 of 30 queries have no relevant job in the top 3
@@ -81,6 +86,7 @@ python -m jobmatch index                      # embeds the jobs (downloads the ~
 python -m jobmatch search "make the search bar return better results"
 python -m jobmatch search "train models" --type internship --location Pune   # same filters as match
 python -m jobmatch search "kubernetes on call" --hybrid                       # mix in keyword matches
+python -m jobmatch search "kubernetes on call" --hybrid --fusion rrf          # combine by rank instead of score
 python -m jobmatch match data/sample_resume.txt --remote-only --type internship
 python -m jobmatch match path/to/resume.pdf                                   # a PDF works too
 python -m jobmatch search "work with data" --skill sql --skill python         # only jobs that list both skills
@@ -183,7 +189,7 @@ jobmatch/index.py      build / save / load / cosine search
 jobmatch/match.py      preferences, skill overlap, scoring, explanations
 jobmatch/resume.py     read a resume from a text file or a PDF
 jobmatch/keyword.py    BM25 keyword search (eval baseline, and half of hybrid)
-jobmatch/hybrid.py     semantic + keyword scores mixed
+jobmatch/hybrid.py     semantic + keyword search combined: weighted scores or reciprocal rank fusion
 jobmatch/__main__.py   CLI
 evals/queries.json     labelled queries: a query and the ids of the jobs that answer it
 evals/run_eval.py      the comparison script
