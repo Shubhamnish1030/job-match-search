@@ -9,8 +9,8 @@ Metrics:
   nDCG@5   - how close the top 5 is to the ideal order; unlike the two above it
              rewards finding every relevant job, not only the first one
 
-The first 8 queries reuse words from the postings; the rest are paraphrases
-that describe the job without its keywords.
+Each query in queries.json has a "style": "keyword" ones reuse words from the
+postings, "paraphrase" ones describe the job without its keywords.
 
 Add --misses to also list the queries each method gets wrong,
 or --json to get the numbers as JSON instead of a table.
@@ -30,7 +30,6 @@ from jobmatch.hybrid import HybridSearch  # noqa: E402
 from jobmatch.index import JobIndex  # noqa: E402
 from jobmatch.keyword import BM25  # noqa: E402
 
-N_KEYWORD_QUERIES = 8
 CUTOFFS = (1, 3, 5)
 NDCG_CUTOFF = 5
 MISS_CUTOFF = 3  # --misses lists queries with no relevant job in the top 3
@@ -99,18 +98,24 @@ def print_misses(methods, queries):
             print(f"  {where:>9}  {query}")
 
 
+def rows_with_style(queries, style):
+    """The positions of the queries labelled with this style ("keyword" or "paraphrase")."""
+    return [i for i, q in enumerate(queries) if q["style"] == style]
+
+
 def summary(groups, methods, queries):
     """The numbers of the table as plain lists and dicts, ready for json.dumps."""
     out = []
-    for name, part in groups:
-        qs = queries[part]
-        for method, rankings in methods:
-            recall, mrr = metrics(rankings[part], qs)
+    for name, rows in groups:
+        qs = [queries[i] for i in rows]
+        for method, all_rankings in methods:
+            rankings = [all_rankings[i] for i in rows]
+            recall, mrr = metrics(rankings, qs)
             row = {"queries": name, "n": len(qs), "method": method}
             for k in CUTOFFS:
                 row[f"recall@{k}"] = round(recall[k], 4)
             row["mrr"] = round(mrr, 4)
-            row[f"ndcg@{NDCG_CUTOFF}"] = round(mean_ndcg(rankings[part], qs), 4)
+            row[f"ndcg@{NDCG_CUTOFF}"] = round(mean_ndcg(rankings, qs), 4)
             out.append(row)
     return out
 
@@ -143,9 +148,9 @@ def main(argv=None):
         rrf_rankings.append([job["id"] for job, _ in hybrid_rrf.search(q["query"], vector, k=len(jobs))])
 
     groups = [
-        ("keyword-style queries", slice(0, N_KEYWORD_QUERIES)),
-        ("paraphrased queries", slice(N_KEYWORD_QUERIES, None)),
-        ("all queries", slice(None)),
+        ("keyword-style queries", rows_with_style(queries, "keyword")),
+        ("paraphrased queries", rows_with_style(queries, "paraphrase")),
+        ("all queries", list(range(len(queries)))),
     ]
     methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings),
                ("hybrid", hybrid_rankings), ("hybrid-rrf", rrf_rankings)]
@@ -153,12 +158,13 @@ def main(argv=None):
         print(json.dumps(summary(groups, methods, queries), indent=2))
         return
     print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}{'nDCG@' + str(NDCG_CUTOFF):>8}")
-    for name, part in groups:
-        qs = queries[part]
-        for i, (method, rankings) in enumerate(methods):
-            recall, mrr = metrics(rankings[part], qs)
+    for name, rows in groups:
+        qs = [queries[i] for i in rows]
+        for i, (method, all_rankings) in enumerate(methods):
+            rankings = [all_rankings[j] for j in rows]
+            recall, mrr = metrics(rankings, qs)
             label, n = (name, len(qs)) if i == 0 else ("", "")
-            ndcg = mean_ndcg(rankings[part], qs)
+            ndcg = mean_ndcg(rankings, qs)
             print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS)
                   + f"{mrr:>6.2f}{ndcg:>8.2f}")
     if args.misses:

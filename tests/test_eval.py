@@ -102,6 +102,19 @@ def test_missed_queries_lists_the_ones_outside_the_top_k():
     assert run_eval.missed_queries(RANKINGS, queries, k=5) == [("never", None)]
 
 
+def test_rows_with_style_picks_queries_by_label_not_by_position():
+    queries = [{"style": "paraphrase"}, {"style": "keyword"}, {"style": "paraphrase"}, {"style": "keyword"}]
+    assert run_eval.rows_with_style(queries, "keyword") == [1, 3]
+    assert run_eval.rows_with_style(queries, "paraphrase") == [0, 2]
+
+
+def test_summary_groups_the_queries_and_their_rankings_by_row():
+    queries = [{"relevant": ["A"]}, {"relevant": ["B"]}, {"relevant": ["C"]}]
+    rankings = [["A"], ["x"], ["C"]]
+    rows = run_eval.summary([("odd ones", [0, 2]), ("middle", [1])], [("m", rankings)], queries)
+    assert [(r["queries"], r["n"], r["recall@1"]) for r in rows] == [("odd ones", 2, 1.0), ("middle", 1, 0.0)]
+
+
 @pytest.fixture
 def run_main(monkeypatch, capsys):
     """Run the eval script with the fake embedder and return what it printed."""

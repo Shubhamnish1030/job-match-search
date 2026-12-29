@@ -94,7 +94,8 @@ def queries():
 
 def test_every_eval_query_has_text_and_a_list_of_relevant_jobs(queries):
     for q in queries:
-        assert set(q) == {"query", "relevant"}, q
+        assert set(q) == {"query", "style", "relevant"}, q
+        assert q["style"] in ("keyword", "paraphrase"), q["query"]
         assert type(q["query"]) is str and q["query"].strip(), q
         assert type(q["relevant"]) is list and q["relevant"], q["query"]
         assert len(set(q["relevant"])) == len(q["relevant"]), q["query"]
@@ -110,3 +111,7 @@ def test_eval_queries_only_name_jobs_that_exist(jobs, queries):
 def test_no_eval_query_is_listed_twice(queries):
     texts = [q["query"].lower() for q in queries]
     assert len(set(texts)) == len(texts)
+
+
+def test_both_query_styles_are_present(queries):
+    assert {q["style"] for q in queries} == {"keyword", "paraphrase"}
