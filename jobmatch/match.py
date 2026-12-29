@@ -103,3 +103,19 @@ def explain(result):
     if missing:
         parts.append(f"not found: {', '.join(missing)}")
     return "; ".join(parts)
+
+
+def skill_gaps(results):
+    """The skills the matched jobs ask for that the resume lacks, most often asked for first.
+
+    `results` is what match() returns. Gives a list of
+    {"skill": ..., "count": ..., "jobs": [ids]}; skills asked for equally
+    often stay in the order they were first seen.
+    """
+    wanted_by = {}
+    for r in results:
+        for skill in r["missing_skills"]:
+            wanted_by.setdefault(skill, []).append(r["job"]["id"])
+    gaps = [{"skill": skill, "count": len(ids), "jobs": ids} for skill, ids in wanted_by.items()]
+    gaps.sort(key=lambda g: -g["count"])  # stable: ties keep first-seen order
+    return gaps

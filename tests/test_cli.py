@@ -280,3 +280,35 @@ def test_match_from_profile_falls_back_to_the_whole_text_with_a_note(offline_cli
     focused = capsys.readouterr()
     assert plain.err == "" and focused.err.startswith("Note: no interests or known skills were found")
     assert focused.out == plain.out
+
+
+def test_gaps_counts_the_skills_missing_from_the_best_matches(run):
+    matches = json.loads(run("match", "data/sample_resume.txt", "-k", "4", "--json"))
+    gaps = json.loads(run("gaps", "data/sample_resume.txt", "-k", "4", "--json"))
+    missing = [s for m in matches for s in m["missing_skills"]]
+    assert missing and sum(g["count"] for g in gaps) == len(missing)
+    assert {g["skill"] for g in gaps} == set(missing)
+    counts = [g["count"] for g in gaps]
+    assert counts == sorted(counts, reverse=True)
+
+
+def test_gaps_text_output_names_each_skill_and_the_jobs_that_want_it(run):
+    gaps = json.loads(run("gaps", "data/sample_resume.txt", "-k", "4", "--json"))
+    lines = run("gaps", "data/sample_resume.txt", "-k", "4").splitlines()
+    assert lines[0] == "Skills your top 4 matches list that were not found in your resume:"
+    assert len(lines) == 1 + len(gaps)
+    first = lines[1].split()
+    assert lines[1].strip().startswith(gaps[0]["skill"]) and gaps[0]["jobs"][0] in lines[1]
+    assert f"{gaps[0]['count']} of 4" in lines[1] and first
+
+
+def test_gaps_says_so_when_the_resume_has_every_listed_skill(run, tmp_path):
+    job = load_jobs()[0]
+    resume = tmp_path / "resume.txt"
+    resume.write_text(job["description"] + " " + ", ".join(job["skills"]), encoding="utf-8")
+    assert run("gaps", str(resume), "-k", "1") == "Your resume shows every skill your top 1 matches list.\n"
+
+
+def test_gaps_with_no_fitting_job(run):
+    assert run("gaps", "data/sample_resume.txt", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
+    assert json.loads(run("gaps", "data/sample_resume.txt", "--min-stipend", "999999999", "--json")) == []

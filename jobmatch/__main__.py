@@ -1,4 +1,4 @@
-"""Command line: python -m jobmatch {index,search,match,show,profile}"""
+"""Command line: python -m jobmatch {index,search,match,gaps,show,profile}"""
 import argparse
 import json
 import sys
@@ -9,7 +9,7 @@ from .data import load_jobs
 from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
-from .match import Preferences, explain, match
+from .match import Preferences, explain, match, skill_gaps
 from .profile import parse_profile, profile_query
 from .resume import read_resume
 
@@ -84,6 +84,22 @@ def nothing_found(args):
     return "No jobs satisfy these preferences."
 
 
+def print_gaps(gaps, n_matches, args):
+    """Print the missing skills counted over the best matches, as lines or as JSON."""
+    if args.json:
+        print_json(gaps)
+        return
+    if not n_matches:
+        print(nothing_found(args))
+        return
+    if not gaps:
+        print(f"Your resume shows every skill your top {n_matches} matches list.")
+        return
+    print(f"Skills your top {n_matches} matches list that were not found in your resume:")
+    for gap in gaps:
+        print(f"  {gap['skill']:<20} {gap['count']} of {n_matches}  ({', '.join(gap['jobs'])})")
+
+
 def print_json(results):
     """Print as indented JSON, keeping non-English letters readable."""
     print(json.dumps(results, indent=2, ensure_ascii=False))
@@ -133,6 +149,10 @@ def main(argv=None):
                    help="compare jobs with the interests and skills read from the resume, not with its whole text")
     add_result_options(p)
 
+    p = sub.add_parser("gaps", help="list the skills a resume lacks for its best matches")
+    p.add_argument("resume", help="path to a resume: plain text or a PDF")
+    add_result_options(p)
+
     p = sub.add_parser("show", help="print one posting in full")
     p.add_argument("job_id", help="the id printed in front of each result, for example J05")
     p.add_argument("--json", action="store_true", help="print the posting as JSON")
@@ -151,7 +171,7 @@ def main(argv=None):
     if args.command == "search" and not args.query.strip():
         sys.exit("The search query is empty. Describe the job you are looking for.")
     resume = None
-    if args.command == "match":
+    if args.command in ("match", "gaps"):
         resume = read_resume_or_exit(args.resume)  # before the model loads, so a bad path fails fast
     embedder = Embedder()
 
@@ -187,7 +207,7 @@ def main(argv=None):
         return
 
     query_text = None
-    if args.from_profile:
+    if args.command == "match" and args.from_profile:
         query_text = profile_query(parse_profile(resume, index.jobs))
         if not query_text:
             print("Note: no interests or known skills were found in the resume, so its whole text is used.",
@@ -195,6 +215,9 @@ def main(argv=None):
     results = match(resume, index, embedder, prefs, k=args.k, query_text=query_text)
     if args.min_score is not None:
         results = [r for r in results if r["score"] >= args.min_score]
+    if args.command == "gaps":
+        print_gaps(skill_gaps(results), len(results), args)
+        return
     if args.json:
         print_json([{**r, "why": explain(r)} for r in results])
         return

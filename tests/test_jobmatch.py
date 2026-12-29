@@ -7,7 +7,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
-from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, explain, has_skill, match, mentions_skill, skill_overlap
+from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, explain, has_skill, match, mentions_skill, skill_gaps, skill_overlap
 
 
 @pytest.fixture(scope="module")
@@ -273,6 +273,25 @@ def test_match_returns_nothing_when_no_job_fits(index, embedder):
 def test_match_with_k_of_zero_or_less_returns_nothing(index, embedder):
     assert match("python", index, embedder, k=0) == []
     assert match("python", index, embedder, k=-1) == []
+
+
+def test_skill_gaps_counts_missing_skills_most_wanted_first():
+    results = [
+        {"job": {"id": "A"}, "missing_skills": ["docker", "go"]},
+        {"job": {"id": "B"}, "missing_skills": ["go"]},
+        {"job": {"id": "C"}, "missing_skills": []},
+        {"job": {"id": "D"}, "missing_skills": ["rust", "go"]},
+    ]
+    assert skill_gaps(results) == [
+        {"skill": "go", "count": 3, "jobs": ["A", "B", "D"]},
+        {"skill": "docker", "count": 1, "jobs": ["A"]},  # ties stay in first-seen order
+        {"skill": "rust", "count": 1, "jobs": ["D"]},
+    ]
+
+
+def test_skill_gaps_of_no_results_or_no_missing_skill_is_empty():
+    assert skill_gaps([]) == []
+    assert skill_gaps([{"job": {"id": "A"}, "missing_skills": []}]) == []
 
 
 def test_explain_mentions_matched_and_missing():
