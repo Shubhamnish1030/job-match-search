@@ -13,10 +13,11 @@ from .match import Preferences, explain, match
 class ApiError(Exception):
     """A request that cannot be answered. Becomes a JSON error with this status."""
 
-    def __init__(self, status, message):
+    def __init__(self, status, message, allow=None):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.allow = allow  # for a 405: the method the path does take
 
 
 MAX_K = 50            # the most results one request may ask for
@@ -188,7 +189,23 @@ class JobAPI:
         """The (status, payload) for a POST whose JSON body is the dict `body`."""
         if path == "/match":
             return self.match(body)
-        raise ApiError(404, f"There is nothing at {path}.")
+        raise self.no_route(path, "POST")
+
+    def method_for(self, path):
+        """The one method this path answers to ("GET" or "POST"), or None if nothing is there."""
+        if path == "/match":
+            return "POST"
+        parts = path.strip("/").split("/")
+        if path in ("/health", "/search", "/jobs") or (parts[0] == "jobs" and len(parts) == 2):
+            return "GET"
+        return None
+
+    def no_route(self, path, method):
+        """The error for a request no endpoint took: 405 if the path exists under another method, else 404."""
+        right_method = self.method_for(path)
+        if right_method and right_method != method:
+            return ApiError(405, f"{path} takes {right_method}, not {method}.", allow=right_method)
+        return ApiError(404, f"There is nothing at {path}.")
 
     def get(self, path, params):
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
@@ -204,7 +221,7 @@ class JobAPI:
         parts = path.strip("/").split("/")
         if parts[0] == "jobs" and len(parts) == 2:
             return 200, self.job(parts[1])
-        raise ApiError(404, f"There is nothing at {path}.")
+        raise self.no_route(path, "GET")
 
 
 def make_handler(api):
@@ -214,19 +231,28 @@ def make_handler(api):
         server_version = "jobmatch"
 
         def do_GET(self):
-            url = urlsplit(self.path)
-            try:
-                status, payload = api.get(unquote(url.path).rstrip("/") or "/", parse_qs(url.query))
-            except ApiError as e:
-                status, payload = e.status, {"error": e.message}
-            self.send_json(status, payload)
+            self.answer(lambda path, params: api.get(path, params))
 
         def do_POST(self):
+            self.answer(lambda path, params: api.post(path, self.read_json()))
+
+        def refuse(self):
+            self.answer(None)  # no endpoint takes this method: a 405 or a 404, depending on the path
+
+        do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = refuse
+
+        def answer(self, respond):
+            """Send respond(path, query parameters), or the ApiError raised on the way, as JSON."""
+            url = urlsplit(self.path)
+            path = unquote(url.path).rstrip("/") or "/"
+            allow = None
             try:
-                status, payload = api.post(unquote(urlsplit(self.path).path).rstrip("/") or "/", self.read_json())
+                if api.method_for(path) != self.command:  # checked first, so a wrong method never reads a body
+                    raise api.no_route(path, self.command)
+                status, payload = respond(path, parse_qs(url.query))
             except ApiError as e:
-                status, payload = e.status, {"error": e.message}
-            self.send_json(status, payload)
+                status, payload, allow = e.status, {"error": e.message}, e.allow
+            self.send_json(status, payload, allow)
 
         def read_json(self):
             """The request body as a dict, or an ApiError that says why it is not one."""
@@ -248,13 +274,16 @@ def make_handler(api):
                 raise ApiError(400, "The body must be a JSON object, such as {\"resume\": \"...\"}.")
             return body
 
-        def send_json(self, status, payload):
+        def send_json(self, status, payload, allow=None):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
+            if allow:
+                self.send_header("Allow", allow)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":  # a HEAD answer has headers only
+                self.wfile.write(body)
 
         def log_message(self, format, *args):
             pass  # no line on stderr for every request

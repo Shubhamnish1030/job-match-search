@@ -290,3 +290,40 @@ def test_a_post_without_content_length_is_a_411(base_url):
 def test_a_negative_content_length_is_a_400(base_url):
     status, body = raw_request(base_url, "POST /match HTTP/1.1\r\nHost: x\r\nContent-Length: -5")
     assert status == 400 and body == {"error": "Content-Length cannot be negative."}
+
+
+@pytest.mark.parametrize("method, path, takes", [
+    ("POST", "/search?q=python", "GET"),
+    ("POST", "/health", "GET"),
+    ("DELETE", "/jobs/J01", "GET"),
+    ("PUT", "/jobs", "GET"),
+    ("GET", "/match", "POST"),
+    ("PATCH", "/match", "POST"),
+])
+def test_the_wrong_method_is_a_405_that_names_the_right_one(base_url, method, path, takes):
+    status, body, headers = fetch(base_url + path, method=method)
+    assert status == 405 and headers["Allow"] == takes
+    assert body == {"error": f"{path.split('?')[0]} takes {takes}, not {method}."}
+
+
+def test_a_post_with_the_wrong_method_is_refused_before_its_body_is_looked_at(base_url):
+    assert post(base_url + "/health", b"{not json")[0] == 405
+
+
+def test_any_method_on_an_unknown_path_is_a_404(base_url):
+    for method in ("GET", "POST", "DELETE"):
+        assert fetch(base_url + "/nope", method=method)[:2] == (404, {"error": "There is nothing at /nope."})
+
+
+def test_head_gets_the_status_and_headers_without_a_body(base_url):
+    request = urllib.request.Request(base_url + "/health", method="HEAD")
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=5)
+    assert error.value.code == 405 and error.value.headers["Allow"] == "GET"
+    assert error.value.read() == b""
+
+
+def test_method_for_knows_every_endpoint(api):
+    assert [api.method_for(p) for p in ("/health", "/search", "/jobs", "/jobs/J01", "/match")] == [
+        "GET", "GET", "GET", "GET", "POST"]
+    assert api.method_for("/nope") is None and api.method_for("/jobs/J01/x/y") is None
