@@ -4,7 +4,7 @@ Every answer is JSON. An error is {"error": "..."} with a 4xx status.
 """
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 
 class ApiError(Exception):
@@ -22,11 +22,22 @@ class JobAPI:
     def __init__(self, index, embedder):
         self.index = index
         self.embedder = embedder
+        self.by_id = {job["id"]: job for job in index.jobs}
+
+    def job(self, job_id):
+        """The posting with this id, in any letter case, or a 404."""
+        job = self.by_id.get(job_id.strip().upper())
+        if job is None:
+            raise ApiError(404, f"No job has the id {job_id!r}.")
+        return job
 
     def get(self, path, params):
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
         if path == "/health":
             return 200, {"status": "ok", "jobs": len(self.index.jobs)}
+        parts = path.strip("/").split("/")
+        if parts[0] == "jobs" and len(parts) == 2:
+            return 200, self.job(parts[1])
         raise ApiError(404, f"There is nothing at {path}.")
 
 
@@ -39,7 +50,7 @@ def make_handler(api):
         def do_GET(self):
             url = urlsplit(self.path)
             try:
-                status, payload = api.get(url.path.rstrip("/") or "/", parse_qs(url.query))
+                status, payload = api.get(unquote(url.path).rstrip("/") or "/", parse_qs(url.query))
             except ApiError as e:
                 status, payload = e.status, {"error": e.message}
             self.send_json(status, payload)

@@ -9,7 +9,7 @@ import pytest
 from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
 from jobmatch.index import JobIndex
-from jobmatch.server import JobAPI, make_server
+from jobmatch.server import ApiError, JobAPI, make_server
 
 
 @pytest.fixture(scope="module")
@@ -23,7 +23,7 @@ def api():
 def base_url(api):
     """The address of a running server. It is stopped when the test ends."""
     server = make_server(api)  # 127.0.0.1, any free port
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     host, port = server.server_address
     yield f"http://{host}:{port}"
@@ -64,3 +64,21 @@ def test_an_unknown_path_is_a_json_404(base_url):
     status, body, headers = fetch(base_url + "/nope")
     assert status == 404 and body == {"error": "There is nothing at /nope."}
     assert headers["Content-Type"].startswith("application/json")
+
+
+def test_a_job_is_served_by_its_id_in_any_case(base_url):
+    job = next(j for j in load_jobs() if j["id"] == "J05")
+    assert fetch(base_url + "/jobs/J05")[:2] == (200, job)
+    assert fetch(base_url + "/jobs/j05")[:2] == (200, job)
+
+
+def test_an_unknown_job_id_is_a_404(base_url):
+    status, body, _ = fetch(base_url + "/jobs/J999")
+    assert status == 404 and body == {"error": "No job has the id 'J999'."}
+
+
+def test_job_lookup_without_a_server(api):
+    assert api.get("/jobs/J01", {})[1]["id"] == "J01"
+    with pytest.raises(ApiError) as error:
+        api.get("/jobs/J01/extra/parts", {})
+    assert error.value.status == 404
