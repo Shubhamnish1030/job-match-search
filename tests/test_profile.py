@@ -8,6 +8,7 @@ from jobmatch.data import load_jobs
 from jobmatch.profile import (
     date_ranges,
     extract_skills,
+    interests,
     known_skills,
     months_covered,
     split_sections,
@@ -156,3 +157,22 @@ def test_years_of_experience_prefers_a_stated_figure():
 def test_years_of_experience_is_none_when_nothing_says():
     assert years_of_experience(SAMPLE, TODAY) is None
     assert years_of_experience("Education\n2017 - 2021", TODAY) is None
+
+
+def test_interests_splits_the_list_after_interested_in():
+    assert interests(SAMPLE) == ["ai agents", "semantic search", "backend engineering"]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Seeking a backend internship.", ["backend internship"]),
+    ("Looking for roles in data engineering or MLOps; open to relocation.", ["data engineering", "mlops"]),
+    ("Passionate about Node.js and developer tools. Also plays chess.", ["node.js", "developer tools"]),
+    ("Interests: search, ranking & recommendations\nHobbies: chess", ["search", "ranking", "recommendations"]),
+    ("Interested in search. Keen on search, and on-call work.", ["search", "on-call work"]),
+])
+def test_interests_reads_other_wordings_and_stops_at_the_sentence_end(text, expected):
+    assert interests(text) == expected
+
+
+def test_interests_is_empty_when_the_resume_states_none():
+    assert interests("Built APIs in Python. I find Go interesting.") == []

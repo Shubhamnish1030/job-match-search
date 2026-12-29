@@ -132,3 +132,29 @@ def years_of_experience(text, today=None):
     lines = split_sections(text).get("experience", [])
     months = months_covered(date_ranges("\n".join(lines), today))
     return round(months / 12, 1) if months else None
+
+
+INTEREST = re.compile(
+    r"\b(?:interested in|interests?:|looking for|seeking|passionate about|keen on|want(?:s)? to work (?:on|in|with))\s+"
+    r"(.+?)(?:\.(?=\s|$)|[;\n]|$)",
+    re.IGNORECASE,
+)
+_FILLER = re.compile(r"^(?:an?|the|roles?|work|jobs?|internships?|opportunit(?:y|ies)|positions?)\s+(?:in|on|with|as)\s+|^(?:an?|the)\s+",
+                     re.IGNORECASE)
+
+
+def interests(text):
+    """What the resume says the candidate wants to work on, as short lowercase phrases.
+
+    Reads the list after wording such as "Interested in", "Looking for" or
+    "Seeking", up to the end of the sentence, and splits it at commas and "and".
+    "Interested in AI agents, semantic search and backend engineering." gives
+    ["ai agents", "semantic search", "backend engineering"].
+    """
+    found = []
+    for listing in INTEREST.findall(text):
+        for phrase in re.split(r",|\band\b|\bor\b|&", listing):
+            phrase = _FILLER.sub("", phrase.strip()).strip(" .:").lower()
+            if phrase and phrase not in found:
+                found.append(phrase)
+    return found
