@@ -10,7 +10,7 @@ from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
 from .match import Preferences, explain, match
-from .profile import parse_profile
+from .profile import parse_profile, profile_query
 from .resume import read_resume
 
 INDEX_PATH = Path("jobs_index.npz")
@@ -129,6 +129,8 @@ def main(argv=None):
 
     p = sub.add_parser("match", help="rank jobs for a resume")
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
+    p.add_argument("--from-profile", action="store_true",
+                   help="compare jobs with the interests and skills read from the resume, not with its whole text")
     add_result_options(p)
 
     p = sub.add_parser("show", help="print one posting in full")
@@ -184,7 +186,13 @@ def main(argv=None):
             print(f"{score:.3f}  {describe(job)}")
         return
 
-    results = match(resume, index, embedder, prefs, k=args.k)
+    query_text = None
+    if args.from_profile:
+        query_text = profile_query(parse_profile(resume, index.jobs))
+        if not query_text:
+            print("Note: no interests or known skills were found in the resume, so its whole text is used.",
+                  file=sys.stderr)
+    results = match(resume, index, embedder, prefs, k=args.k, query_text=query_text)
     if args.min_score is not None:
         results = [r for r in results if r["score"] >= args.min_score]
     if args.json:

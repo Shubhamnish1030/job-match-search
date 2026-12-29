@@ -176,3 +176,17 @@ def parse_profile(text, jobs, today=None):
         years=years_of_experience(text, today),
         interests=interests(text),
     )
+
+
+def profile_query(profile):
+    """A short search text made from a profile: its interests, then its skills. Empty if it has neither.
+
+    Embedding this in place of the whole resume keeps addresses, grades and
+    hobbies out of the vector, which matters more the longer the resume is.
+    """
+    parts = []
+    if profile.interests:
+        parts.append(f"Interested in {', '.join(profile.interests)}.")
+    if profile.skills:
+        parts.append(f"Skills: {', '.join(profile.skills)}.")
+    return " ".join(parts)

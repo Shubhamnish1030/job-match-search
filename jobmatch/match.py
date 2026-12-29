@@ -65,10 +65,15 @@ def skill_overlap(resume_text, job):
     return matched, missing
 
 
-def match(resume_text, index, embedder, prefs=None, k=5):
-    """Rank jobs for a candidate. Returns dicts with the score broken down."""
+def match(resume_text, index, embedder, prefs=None, k=5, query_text=None):
+    """Rank jobs for a candidate. Returns dicts with the score broken down.
+
+    The similarity is measured against `query_text` when it is given (for example
+    a summary of the resume), otherwise against the whole resume. Skills are
+    always looked for in the whole resume.
+    """
     prefs = prefs or Preferences()
-    similarities = index.scores(embedder.embed_query(resume_text))
+    similarities = index.scores(embedder.embed_query(query_text or resume_text))
     results = []
     for job, similarity in zip(index.jobs, similarities):
         if not prefs.allows(job):

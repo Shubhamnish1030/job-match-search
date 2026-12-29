@@ -13,6 +13,7 @@ from jobmatch.profile import (
     known_skills,
     months_covered,
     parse_profile,
+    profile_query,
     split_sections,
     stated_years,
     years_of_experience,
@@ -187,3 +188,10 @@ def test_parse_profile_puts_the_three_readings_together():
 
 def test_parse_profile_of_a_resume_that_says_little():
     assert parse_profile("Hello.", JOBS, TODAY) == Profile(skills=[], years=None, interests=[])
+
+
+def test_profile_query_lists_interests_then_skills():
+    profile = Profile(skills=["python", "sql"], years=2.0, interests=["search", "ranking"])
+    assert profile_query(profile) == "Interested in search, ranking. Skills: python, sql."
+    assert profile_query(Profile(skills=["go"], years=None, interests=[])) == "Skills: go."
+    assert profile_query(Profile(skills=[], years=None, interests=[])) == ""

@@ -256,6 +256,16 @@ def test_match_lets_skill_coverage_overtake_a_slightly_higher_similarity():
     assert [r["job"]["id"] for r in results] == ["A", "B"]  # 0.50 against 0.42
 
 
+def test_match_measures_similarity_against_query_text_but_finds_skills_in_the_resume(index, embedder):
+    resume = "I know Python and SQL."
+    plain = match(resume, index, embedder, k=50)
+    focused = match(resume, index, embedder, k=50, query_text="kubernetes go controllers")
+    assert focused[0]["job"]["id"] != plain[0]["job"]["id"]
+    assert max(focused, key=lambda r: r["similarity"])["job"]["id"] == "J24"  # the query text decides similarity
+    skills = {r["job"]["id"]: r["matched_skills"] for r in plain}
+    assert {r["job"]["id"]: r["matched_skills"] for r in focused} == skills  # the resume decides skills
+
+
 def test_match_returns_nothing_when_no_job_fits(index, embedder):
     assert match("python", index, embedder, Preferences(min_stipend=10**9)) == []
 

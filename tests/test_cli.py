@@ -256,3 +256,27 @@ def test_profile_exits_with_a_message_for_a_missing_file(run, no_model):
     with pytest.raises(SystemExit) as exit_info:
         run("profile", "no_such_resume.txt")
     assert str(exit_info.value.code).startswith("Could not read the resume:")
+
+
+def test_match_from_profile_compares_with_the_profile_not_the_whole_resume(run, tmp_path):
+    resume = tmp_path / "resume.txt"
+    resume.write_text(
+        "I spent a summer on a farm with zebra, sheep, goats and cattle, feeding animals at dawn.\n"
+        "Interested in kubernetes controllers. I write Go.\n", encoding="utf-8")
+    whole = json.loads(run("match", str(resume), "-k", "50", "--json"))
+    focused = json.loads(run("match", str(resume), "-k", "50", "--json", "--from-profile"))
+    by_id = {r["job"]["id"]: r for r in whole}
+    assert focused[0]["job"]["id"] == "J24"
+    assert focused[0]["similarity"] > by_id["J24"]["similarity"]  # the farm sentence no longer dilutes it
+    assert focused[0]["matched_skills"] == by_id["J24"]["matched_skills"]
+
+
+def test_match_from_profile_falls_back_to_the_whole_text_with_a_note(offline_cli, capsys, tmp_path):
+    resume = tmp_path / "resume.txt"
+    resume.write_text("I build services and write tests.", encoding="utf-8")
+    cli.main(["match", str(resume), "--json"])
+    plain = capsys.readouterr()
+    cli.main(["match", str(resume), "--json", "--from-profile"])
+    focused = capsys.readouterr()
+    assert plain.err == "" and focused.err.startswith("Note: no interests or known skills were found")
+    assert focused.out == plain.out
