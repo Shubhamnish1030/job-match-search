@@ -359,7 +359,18 @@ def test_gaps_says_so_when_the_resume_has_every_listed_skill(run, tmp_path):
     job = load_jobs()[0]
     resume = tmp_path / "resume.txt"
     resume.write_text(job["description"] + " " + ", ".join(job["skills"]), encoding="utf-8")
-    assert run("gaps", str(resume), "-k", "1") == "Your resume shows every skill your top 1 matches list.\n"
+    assert run("gaps", str(resume), "-k", "1") == "Your resume shows every skill your top match lists.\n"
+
+
+def test_gaps_wording_for_a_single_match_and_for_fewer_matches_than_asked_for(run):
+    one = run("gaps", "data/sample_resume.txt", "-k", "1", "--skill", "fastapi").splitlines()
+    assert one[0] == "Skills your top match lists that were not found in your resume:"
+    assert "1 of 1" in one[1]
+    n_remote_interns = sum(j["remote"] and j["type"] == "internship" and j["stipend"] >= 60000 for j in load_jobs())
+    few = run("gaps", "data/sample_resume.txt", "-k", "50", "--remote-only", "--type", "internship",
+              "--min-stipend", "60000").splitlines()
+    assert 1 < n_remote_interns < 50
+    assert few[0].startswith(f"Skills your top {n_remote_interns} matches list")  # the number found, not the 50 asked for
 
 
 def test_gaps_with_no_fitting_job(run):

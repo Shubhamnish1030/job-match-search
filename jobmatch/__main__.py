@@ -106,10 +106,11 @@ def print_gaps(gaps, n_matches, args):
     if not n_matches:
         print(nothing_found(args))
         return
+    matches = "top match lists" if n_matches == 1 else f"top {n_matches} matches list"
     if not gaps:
-        print(f"Your resume shows every skill your top {n_matches} matches list.")
+        print(f"Your resume shows every skill your {matches}.")
         return
-    print(f"Skills your top {n_matches} matches list that were not found in your resume:")
+    print(f"Skills your {matches} that were not found in your resume:")
     for gap in gaps:
         print(f"  {gap['skill']:<20} {gap['count']} of {n_matches}  ({', '.join(gap['jobs'])})")
 
