@@ -60,6 +60,19 @@ def parse_int(params, name, default, lowest, highest=None):
     return value
 
 
+def parse_float(params, name, default=None):
+    text = one(params, name)
+    if text is None:
+        return default
+    try:
+        value = float(text)
+    except ValueError:
+        value = float("nan")
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ApiError(400, f"{name!r} must be a number, not {text!r}.")
+    return value
+
+
 def preferences_from_params(params):
     """The Preferences the filter parameters ask for. The names match the command line's options."""
     job_type = one(params, "type")
@@ -90,15 +103,23 @@ class JobAPI:
         return job
 
     def search(self, params):
-        """GET /search?q=...&k=...: the k postings closest in meaning to q."""
-        check_names(params, ("q", "k"))
+        """GET /search?q=...&k=...: the k postings closest in meaning to q.
+
+        Takes the /jobs filters too, applied before ranking, and min_score to drop weak results.
+        """
+        check_names(params, ("q", "k", "min_score", *FILTER_PARAMS))
         query = (one(params, "q") or "").strip()
         if not query:
             raise ApiError(400, "Give the search text as 'q', for example /search?q=backend+internship.")
         if len(query) > MAX_QUERY_CHARS:
             raise ApiError(400, f"'q' is {len(query)} characters long; the limit is {MAX_QUERY_CHARS}.")
         k = parse_int(params, "k", default=5, lowest=1, highest=MAX_K)
-        results = self.index.search(self.embedder.embed_query(query), k=k)
+        min_score = parse_float(params, "min_score")
+        prefs = preferences_from_params(params)
+        allowed = {job["id"] for job in self.index.jobs if prefs.allows(job)}
+        results = self.index.search(self.embedder.embed_query(query), k=k, allowed=allowed)
+        if min_score is not None:
+            results = [(job, score) for job, score in results if score >= min_score]
         return 200, {
             "query": query,
             "count": len(results),

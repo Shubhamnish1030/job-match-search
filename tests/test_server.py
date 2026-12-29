@@ -147,8 +147,34 @@ def test_search_gives_the_same_ranking_as_the_index(api, base_url):
     ("q=python&k=51", "'k' must be from 1 to 50, not 51."),
     ("q=python&k=many", "'k' must be a whole number, not 'many'."),
     ("q=python&q=go", "Give 'q' once, not 2 times."),
-    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k."),
+    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k, min_score, "
+                         "location, remote_only, type, min_stipend, skill."),
+    ("q=python&min_score=high", "'min_score' must be a number, not 'high'."),
+    ("q=python&min_score=nan", "'min_score' must be a number, not 'nan'."),
+    ("q=python&type=gig", "'type' must be internship or full-time, not 'gig'."),
     ("q=" + "x" * 1001, "'q' is 1001 characters long; the limit is 1000."),
 ])
 def test_a_bad_search_request_is_a_400_that_says_what_is_wrong(base_url, query, message):
     assert fetch(base_url + "/search?" + query)[:2] == (400, {"error": message})
+
+
+def test_search_filters_apply_before_the_top_k_cut(base_url):
+    plain = fetch(base_url + "/search?q=kubernetes+go+controllers&k=2")[1]
+    filtered = fetch(base_url + "/search?q=kubernetes+go+controllers&k=2&type=full-time&skill=k8s")[1]
+    assert filtered["count"] == 2
+    assert all(r["job"]["type"] == "full-time" and "kubernetes" in r["job"]["skills"] for r in filtered["results"])
+    interns = fetch(base_url + "/search?q=kubernetes+go+controllers&k=2&type=internship")[1]
+    assert all(r["job"]["type"] == "internship" for r in interns["results"])
+    assert [r["job"]["id"] for r in interns["results"]] != [r["job"]["id"] for r in plain["results"]]
+
+
+def test_search_min_score_drops_weak_results(base_url):
+    scores = [r["score"] for r in fetch(base_url + "/search?q=kubernetes+go+controllers&k=50")[1]["results"]]
+    cutoff = (scores[2] + scores[3]) / 2
+    body = fetch(base_url + f"/search?q=kubernetes+go+controllers&k=50&min_score={cutoff}")[1]
+    assert body["count"] == 3 and [r["score"] for r in body["results"]] == scores[:3]
+
+
+def test_search_that_fits_nothing_is_an_empty_list(base_url):
+    status, body, _ = fetch(base_url + "/search?q=python&min_stipend=999999999")
+    assert status == 200 and body["count"] == 0 and body["results"] == []
