@@ -226,3 +226,33 @@ def test_show_exits_with_a_message_for_an_unknown_id(run, no_model):
     with pytest.raises(SystemExit) as exit_info:
         run("show", "J99")
     assert str(exit_info.value.code).startswith("No job has the id 'J99'.")
+
+
+def test_profile_prints_what_was_read_without_loading_the_model(run, no_model):
+    lines = run("profile", "data/sample_resume.txt").splitlines()
+    assert lines[0].startswith("Skills (13): python, ")
+    assert lines[1] == "Experience: not stated"
+    assert lines[2] == "Interests: ai agents, semantic search, backend engineering"
+    assert len(lines) == 3
+
+
+def test_profile_of_a_resume_with_dates_and_no_known_skill(run, no_model, tmp_path):
+    resume = tmp_path / "resume.txt"
+    resume.write_text("Experience\nGardener, 2019 - 2022\n", encoding="utf-8")
+    assert run("profile", str(resume)).splitlines() == [
+        "Skills (0): none found",
+        "Experience: 3 years",
+        "Interests: none stated",
+    ]
+
+
+def test_profile_json_has_the_three_fields(run, no_model):
+    profile = json.loads(run("profile", "data/sample_resume.txt", "--json"))
+    assert set(profile) == {"skills", "years", "interests"}
+    assert profile["years"] is None and "python" in profile["skills"]
+
+
+def test_profile_exits_with_a_message_for_a_missing_file(run, no_model):
+    with pytest.raises(SystemExit) as exit_info:
+        run("profile", "no_such_resume.txt")
+    assert str(exit_info.value.code).startswith("Could not read the resume:")

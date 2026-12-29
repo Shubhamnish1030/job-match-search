@@ -1,7 +1,8 @@
-"""Command line: python -m jobmatch {index,search,match,show}"""
+"""Command line: python -m jobmatch {index,search,match,show,profile}"""
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from .data import load_jobs
@@ -9,6 +10,7 @@ from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
 from .match import Preferences, explain, match
+from .profile import parse_profile
 from .resume import read_resume
 
 INDEX_PATH = Path("jobs_index.npz")
@@ -45,6 +47,25 @@ def show_job(job_id, as_json=False):
     print(describe(job))
     print(f"Skills: {', '.join(job['skills'])}")
     print(job["description"])
+
+
+def read_resume_or_exit(path):
+    """The resume text, or exit with one line that says why it could not be read."""
+    try:
+        return read_resume(path)
+    except (OSError, ValueError) as e:
+        sys.exit(f"Could not read the resume: {e}")
+
+
+def show_profile(path, as_json=False):
+    """Print what the text rules read out of a resume. Needs no embedding model."""
+    profile = parse_profile(read_resume_or_exit(path), load_jobs())
+    if as_json:
+        print_json(asdict(profile))
+        return
+    print(f"Skills ({len(profile.skills)}): {', '.join(profile.skills) or 'none found'}")
+    print(f"Experience: {'not stated' if profile.years is None else f'{profile.years:g} years'}")
+    print(f"Interests: {', '.join(profile.interests) or 'none stated'}")
 
 
 def unknown_location_note(location, jobs):
@@ -114,18 +135,22 @@ def main(argv=None):
     p.add_argument("job_id", help="the id printed in front of each result, for example J05")
     p.add_argument("--json", action="store_true", help="print the posting as JSON")
 
+    p = sub.add_parser("profile", help="print the skills, experience and interests read from a resume")
+    p.add_argument("resume", help="path to a resume: plain text or a PDF")
+    p.add_argument("--json", action="store_true", help="print the profile as JSON")
+
     args = parser.parse_args(argv)
     if args.command == "show":
         show_job(args.job_id, args.json)
+        return
+    if args.command == "profile":
+        show_profile(args.resume, args.json)
         return
     if args.command == "search" and not args.query.strip():
         sys.exit("The search query is empty. Describe the job you are looking for.")
     resume = None
     if args.command == "match":
-        try:
-            resume = read_resume(args.resume)  # before the model loads, so a bad path fails fast
-        except (OSError, ValueError) as e:
-            sys.exit(f"Could not read the resume: {e}")
+        resume = read_resume_or_exit(args.resume)  # before the model loads, so a bad path fails fast
     embedder = Embedder()
 
     if args.command == "index":
