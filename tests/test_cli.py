@@ -120,6 +120,7 @@ def test_a_skill_nothing_resembles_gets_a_note_without_suggestions(offline_cli, 
     cli.main(["search", "python", "--skill", "cobol"])
     err = capsys.readouterr().err
     assert err.startswith("Note: no posting lists the skill 'cobol'") and "Did you mean" not in err
+    assert "python -m jobmatch skills" in err  # where to look the names up
 
 
 @pytest.mark.parametrize("skill", ["python", "SQL", "k8s", " postgres "])
@@ -400,3 +401,29 @@ def test_list_sort_company_is_alphabetical(run, no_model):
 def test_list_sort_rejects_an_unknown_order(run, no_model):
     with pytest.raises(SystemExit):
         run("list", "--sort", "title")
+
+
+def test_skill_counts_orders_by_count_then_name():
+    jobs = [{"skills": ["sql", "Python"]}, {"skills": ["python", "go"]}, {"skills": []}]
+    assert cli.skill_counts(jobs) == [("python", 2), ("go", 1), ("sql", 1)]
+
+
+def test_skills_counts_every_skill_without_loading_the_model(run, no_model):
+    jobs = load_jobs()
+    lines = run("skills").splitlines()
+    n_skills = len({s for j in jobs for s in j["skills"]})
+    assert lines[0] == f"{n_skills} skills across {len(jobs)} postings:"
+    assert len(lines) == 1 + n_skills
+    count, skill = lines[1].split(maxsplit=1)
+    assert skill == "python" and int(count) == sum("python" in j["skills"] for j in jobs)
+
+
+def test_skills_counts_only_the_postings_that_fit_the_filters(run, no_model):
+    jobs = [j for j in load_jobs() if j["type"] == "internship" and j["remote"]]
+    counts = json.loads(run("skills", "--type", "internship", "--remote-only", "--json"))
+    assert sum(c["postings"] for c in counts) == sum(len(j["skills"]) for j in jobs)
+    assert {c["skill"] for c in counts} == {s for j in jobs for s in j["skills"]}
+
+
+def test_skills_says_so_when_no_posting_fits(run, no_model):
+    assert run("skills", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"

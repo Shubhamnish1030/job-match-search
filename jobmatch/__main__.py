@@ -1,8 +1,9 @@
-"""Command line: python -m jobmatch {index,search,match,gaps,list,show,profile}"""
+"""Command line: python -m jobmatch {index,search,match,gaps,list,skills,show,profile}"""
 import argparse
 import difflib
 import json
 import sys
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
@@ -84,7 +85,7 @@ def unknown_skill_note(skill, jobs):
     if canonical_skill(skill) in listed:
         return None
     close = difflib.get_close_matches(canonical_skill(skill), listed, n=3, cutoff=0.7)
-    hint = f" Did you mean: {', '.join(close)}?" if close else " `python -m jobmatch show <id>` prints a posting's skills."
+    hint = f" Did you mean: {', '.join(close)}?" if close else " `python -m jobmatch skills` lists the ones they do."
     return f"Note: no posting lists the skill {skill!r}, so nothing can match.{hint}"
 
 
@@ -165,6 +166,29 @@ def list_jobs(args):
         print(describe(job))
 
 
+def skill_counts(jobs):
+    """(skill, number of postings that list it), most listed first, then by name."""
+    counts = Counter(skill.lower() for job in jobs for skill in job["skills"])
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+
+def list_skills(args):
+    """Print how many of the postings that fit the filters list each skill. Needs no embedding model."""
+    jobs = load_jobs()
+    prefs = preferences_from(args, jobs)
+    fitting = [job for job in jobs if prefs.allows(job)]
+    counts = skill_counts(fitting)
+    if args.json:
+        print_json([{"skill": skill, "postings": n} for skill, n in counts])
+        return
+    if not fitting:
+        print(nothing_found(args))
+        return
+    print(f"{len(counts)} skills across {len(fitting)} postings:")
+    for skill, n in counts:
+        print(f"  {n:>3}  {skill}")
+
+
 def add_result_options(p):
     """The filters and output options shared by `search`, `match` and `gaps`."""
     p.add_argument("-k", type=positive_int, default=5, help="how many results to show (default 5)")
@@ -203,6 +227,10 @@ def main(argv=None):
                    help="order of the list: by id (default), highest stipend first, or company name")
     p.add_argument("--json", action="store_true", help="print the postings as a JSON list")
 
+    p = sub.add_parser("skills", help="count how many postings list each skill")
+    add_filter_options(p)
+    p.add_argument("--json", action="store_true", help="print the counts as a JSON list")
+
     p = sub.add_parser("show", help="print one posting in full")
     p.add_argument("job_id", help="the id printed in front of each result, for example J05")
     p.add_argument("--json", action="store_true", help="print the posting as JSON")
@@ -217,6 +245,9 @@ def main(argv=None):
         return
     if args.command == "list":
         list_jobs(args)
+        return
+    if args.command == "skills":
+        list_skills(args)
         return
     if args.command == "profile":
         show_profile(args.resume, args.json)
