@@ -569,3 +569,9 @@ def test_serve_port_must_be_a_port_number(run, capsys, bad):
     with pytest.raises(SystemExit):
         run("serve", "--port", bad)
     assert "must be a port number from 0 to 65535" in capsys.readouterr().err
+
+
+def test_match_and_gaps_run_on_the_experienced_sample_resume(run):
+    matches = json.loads(run("match", "data/sample_resume_experienced.txt", "-k", "3", "--from-profile", "--json"))
+    assert len(matches) == 3 and all(m["matched_skills"] for m in matches)
+    assert run("gaps", "data/sample_resume_experienced.txt", "-k", "3")

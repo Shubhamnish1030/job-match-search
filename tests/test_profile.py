@@ -19,7 +19,9 @@ from jobmatch.profile import (
     years_of_experience,
 )
 
-SAMPLE = (Path(__file__).resolve().parent.parent / "data" / "sample_resume.txt").read_text(encoding="utf-8")
+DATA = Path(__file__).resolve().parent.parent / "data"
+SAMPLE = (DATA / "sample_resume.txt").read_text(encoding="utf-8")
+EXPERIENCED = (DATA / "sample_resume_experienced.txt").read_text(encoding="utf-8")
 JOBS = [
     {"id": "A", "skills": ["Python", "sql"]},
     {"id": "B", "skills": ["go", "python", "kubernetes"]},
@@ -195,3 +197,22 @@ def test_profile_query_lists_interests_then_skills():
     assert profile_query(profile) == "Interested in search, ranking. Skills: python, sql."
     assert profile_query(Profile(skills=["go"], years=None, interests=[])) == "Skills: go."
     assert profile_query(Profile(skills=[], years=None, interests=[])) == ""
+
+
+def test_the_experienced_sample_resume_has_sections_dates_and_a_stated_goal():
+    assert list(split_sections(EXPERIENCED)) == ["top", "summary", "experience", "education", "skills"]
+    profile = parse_profile(EXPERIENCED, load_jobs(), TODAY)
+    assert profile.years == 5.0  # 30 + 30 months of work; the four years of the degree are not counted
+    assert profile.interests == ["data engineering", "search"]
+    assert profile.skills == ["python", "fastapi", "postgresql", "docker", "sql", "elasticsearch",
+                              "kubernetes", "git", "airflow", "spark"]
+
+
+def test_the_experienced_sample_resume_reads_the_same_on_any_day():
+    # it has no open-ended period such as "2024 - Present", so the years do not drift with the date
+    assert years_of_experience(EXPERIENCED, date(2040, 1, 1)) == years_of_experience(EXPERIENCED, date(2026, 7, 1))
+
+
+def test_both_sample_resumes_say_they_are_made_up_or_name_no_person():
+    assert "made-up person" in EXPERIENCED
+    assert "@" not in SAMPLE + EXPERIENCED  # no contact details in sample data

@@ -1,0 +1,22 @@
+Asha Rao (a made-up person, for trying the tools)
+Pune, India
+
+Summary
+Backend and data engineer. Looking for roles in data engineering or search. Open to remote work.
+
+Experience
+Data Engineer, Riverbed Data
+Jan 2024 - Jun 2026
+Built nightly Airflow pipelines that load order data into the warehouse with Spark and SQL.
+Cut the cost of the largest job by a third by partitioning its input.
+
+Backend Engineer, Northwind Labs
+Jul 2021 - Dec 2023
+Wrote Python services with FastAPI and Postgres, shipped in Docker on k8s.
+Added an Elasticsearch index so staff could search shipments by free text.
+
+Education
+B.Tech in Computer Science, 2017 - 2021
+
+Skills
+Python, SQL, Airflow, Spark, FastAPI, PostgreSQL, Docker, Kubernetes, Elasticsearch, Git
