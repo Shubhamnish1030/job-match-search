@@ -12,6 +12,7 @@ Metrics:
 Each query in queries.json has a "style": "keyword" ones reuse words from the
 postings, "paraphrase" ones describe the job without its keywords.
 
+Add --queries PATH to run a query file of your own (same format as queries.json).
 Add --misses to also list the queries each method gets wrong,
 or --json to get the numbers as JSON instead of a table.
 """
@@ -32,7 +33,35 @@ from jobmatch.keyword import BM25  # noqa: E402
 
 CUTOFFS = (1, 3, 5)
 NDCG_CUTOFF = 5
+DEFAULT_QUERIES = ROOT / "evals" / "queries.json"
+STYLES = ("keyword", "paraphrase")
 MISS_CUTOFF = 3  # --misses lists queries with no relevant job in the top 3
+
+
+def load_queries(path, job_ids):
+    """Read and check a query file. Raises ValueError with the reason if it cannot be used.
+
+    Each entry needs a "query", a "style" from STYLES and a non-empty
+    "relevant" list of ids, every one of which must be in `job_ids`.
+    """
+    try:
+        queries = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"it is not valid JSON ({e})") from e
+    if not isinstance(queries, list) or not queries:
+        raise ValueError("it must hold a non-empty list of queries")
+    for n, q in enumerate(queries, start=1):
+        if not isinstance(q, dict) or not isinstance(q.get("query"), str) or not q["query"].strip():
+            raise ValueError(f"entry {n} has no \"query\" text")
+        if q.get("style") not in STYLES:
+            raise ValueError(f"entry {n} needs a \"style\" of {' or '.join(STYLES)}")
+        relevant = q.get("relevant")
+        if not isinstance(relevant, list) or not relevant:
+            raise ValueError(f"entry {n} needs a non-empty \"relevant\" list")
+        unknown = sorted(set(relevant) - set(job_ids))
+        if unknown:
+            raise ValueError(f"entry {n} names jobs that do not exist: {', '.join(map(str, unknown))}")
+    return queries
 
 
 def first_relevant_rank(ranked_ids, relevant):
@@ -127,10 +156,15 @@ def main(argv=None):
                         help=f"also list the queries where a method has no relevant job in the top {MISS_CUTOFF}")
     output.add_argument("--json", action="store_true",
                         help="print the numbers as a JSON list instead of a table")
+    parser.add_argument("--queries", type=Path, default=DEFAULT_QUERIES, metavar="PATH",
+                        help="a JSON file of labelled queries to run instead of evals/queries.json")
     args = parser.parse_args(argv)
 
     jobs = load_jobs()
-    queries = json.loads((ROOT / "evals" / "queries.json").read_text())
+    try:
+        queries = load_queries(args.queries, {job["id"] for job in jobs})
+    except (OSError, ValueError) as e:
+        sys.exit(f"Could not use {args.queries}: {e}")
     ids = [j["id"] for j in jobs]
 
     bm25 = BM25([job_text(j) for j in jobs])
@@ -152,6 +186,7 @@ def main(argv=None):
         ("paraphrased queries", rows_with_style(queries, "paraphrase")),
         ("all queries", list(range(len(queries)))),
     ]
+    groups = [(name, rows) for name, rows in groups if rows]  # a file may hold one style only
     methods = [("BM25", keyword_rankings), ("semantic", semantic_rankings),
                ("hybrid", hybrid_rankings), ("hybrid-rrf", rrf_rankings)]
     if args.json:

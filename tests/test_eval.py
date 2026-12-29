@@ -162,3 +162,43 @@ def test_json_option_prints_the_same_numbers_as_the_table(run_main):
 def test_json_and_misses_cannot_be_combined(run_main):
     with pytest.raises(SystemExit):
         run_main("--json", "--misses")
+
+
+def test_queries_option_runs_a_file_of_your_own(run_main, tmp_path):
+    path = tmp_path / "mine.json"
+    path.write_text(json.dumps([
+        {"query": "kubernetes go controllers", "style": "keyword", "relevant": ["J24"]},
+        {"query": "solidity ethereum", "style": "keyword", "relevant": ["J31"]},
+    ]), encoding="utf-8")
+    rows = json.loads(run_main("--queries", str(path), "--json"))
+    assert {row["queries"] for row in rows} == {"keyword-style queries", "all queries"}  # no empty paraphrase group
+    assert all(row["n"] == 2 for row in rows)
+    assert all(row["recall@1"] == 1.0 for row in rows if row["method"] == "BM25")
+
+
+@pytest.mark.parametrize("content, reason", [
+    ("not json", "it is not valid JSON"),
+    ("[]", "it must hold a non-empty list of queries"),
+    ('[{"style": "keyword", "relevant": ["J01"]}]', 'entry 1 has no "query" text'),
+    ('[{"query": "x", "style": "fuzzy", "relevant": ["J01"]}]', 'entry 1 needs a "style" of keyword or paraphrase'),
+    ('[{"query": "x", "style": "keyword", "relevant": []}]', 'entry 1 needs a non-empty "relevant" list'),
+    ('[{"query": "x", "style": "keyword", "relevant": ["J01"]}, {"query": "y", "style": "keyword", "relevant": ["J999"]}]',
+     "entry 2 names jobs that do not exist: J999"),
+])
+def test_load_queries_says_what_is_wrong_with_a_file(tmp_path, content, reason):
+    path = tmp_path / "bad.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        run_eval.load_queries(path, {"J01"})
+    assert str(error.value).startswith(reason)
+
+
+def test_queries_option_exits_with_the_reason_for_a_bad_or_missing_file(run_main, tmp_path):
+    with pytest.raises(SystemExit) as exit_info:
+        run_main("--queries", str(tmp_path / "missing.json"))
+    assert str(exit_info.value.code).startswith("Could not use ")
+
+
+def test_the_shipped_query_file_passes_the_same_check():
+    queries = run_eval.load_queries(run_eval.DEFAULT_QUERIES, {job["id"] for job in load_jobs()})
+    assert len(queries) >= 30

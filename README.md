@@ -94,6 +94,7 @@ python -m jobmatch match data/sample_resume.txt --min-score 0.7               # 
 python -m jobmatch match data/sample_resume.txt --json > matches.json         # also works with search
 python -m jobmatch show J05                                                   # one posting in full
 python evals/run_eval.py                                                      # add --misses or --json
+python evals/run_eval.py --queries my_queries.json                            # your own labelled queries
 python -m pytest -q                           # offline tests (use a fake embedder)
 ```
 
