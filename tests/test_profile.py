@@ -6,11 +6,13 @@ import pytest
 
 from jobmatch.data import load_jobs
 from jobmatch.profile import (
+    Profile,
     date_ranges,
     extract_skills,
     interests,
     known_skills,
     months_covered,
+    parse_profile,
     split_sections,
     stated_years,
     years_of_experience,
@@ -176,3 +178,12 @@ def test_interests_reads_other_wordings_and_stops_at_the_sentence_end(text, expe
 
 def test_interests_is_empty_when_the_resume_states_none():
     assert interests("Built APIs in Python. I find Go interesting.") == []
+
+
+def test_parse_profile_puts_the_three_readings_together():
+    profile = parse_profile(SECTIONED + "Interested in search.", JOBS, TODAY)
+    assert profile == Profile(skills=["python", "sql"], years=2.2, interests=["search"])
+
+
+def test_parse_profile_of_a_resume_that_says_little():
+    assert parse_profile("Hello.", JOBS, TODAY) == Profile(skills=[], years=None, interests=[])

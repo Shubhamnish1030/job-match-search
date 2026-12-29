@@ -1,5 +1,6 @@
 """What a resume says about a candidate, read with plain text rules (no model, standard library only)."""
 import re
+from dataclasses import dataclass
 from datetime import date
 
 from .match import mentions_skill
@@ -158,3 +159,20 @@ def interests(text):
             if phrase and phrase not in found:
                 found.append(phrase)
     return found
+
+
+@dataclass
+class Profile:
+    """What was read out of one resume."""
+    skills: list           # skills from the postings that the resume names
+    years: float | None    # years of experience, None if the resume does not say
+    interests: list        # what the candidate says they want to work on
+
+
+def parse_profile(text, jobs, today=None):
+    """Read a Profile out of resume text. `jobs` supplies the skill names to look for."""
+    return Profile(
+        skills=extract_skills(text, jobs),
+        years=years_of_experience(text, today),
+        interests=interests(text),
+    )
