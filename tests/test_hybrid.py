@@ -4,7 +4,7 @@ import pytest
 
 from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
-from jobmatch.hybrid import RRF_K, ranks_from_scores, reciprocal_rank_fusion, HybridSearch, scale_to_unit
+from jobmatch.hybrid import expand_aliases, RRF_K, ranks_from_scores, reciprocal_rank_fusion, HybridSearch, scale_to_unit
 from jobmatch.index import JobIndex
 
 DOCS = [
@@ -122,3 +122,22 @@ def test_rrf_fusion_ignores_the_semantic_share(small_index):
 def test_an_unknown_fusion_is_refused(small_index):
     with pytest.raises(ValueError, match="fusion must be one of"):
         HybridSearch(small_index, fusion="average")
+
+
+def test_expand_aliases_adds_the_postings_name_for_another_spelling():
+    assert expand_aliases("js developer") == "js developer javascript"
+    assert expand_aliases("k8s and postgres admin") == "k8s and postgres admin postgresql kubernetes"
+    assert expand_aliases("natural language processing research") == "natural language processing research nlp"
+
+
+def test_expand_aliases_leaves_other_queries_alone():
+    assert expand_aliases("kubernetes devops") == "kubernetes devops"
+    assert expand_aliases("javascript and js") == "javascript and js"  # the name is already there
+    assert expand_aliases("node.js backend") == "node.js backend"      # not the js alias
+    assert expand_aliases("") == ""
+
+
+def test_hybrid_keyword_side_finds_a_skill_by_its_alias(small_index):
+    flat = np.array([0.5, 0.5, 0.5], dtype=np.float32)  # meaning cannot tell the jobs apart
+    results = HybridSearch(small_index).search("k8s", flat, k=3)
+    assert results[0][0]["id"] == "B" and results[0][1] > results[1][1]

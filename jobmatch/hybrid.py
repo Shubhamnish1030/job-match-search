@@ -4,6 +4,7 @@ import numpy as np
 from .data import job_text
 from .index import top_k
 from .keyword import BM25
+from .match import ALIASES, has_skill
 
 SEMANTIC_SHARE = 0.8  # the rest of the score comes from keywords
 RRF_K = 60  # the usual constant: larger values flatten the gap between neighbouring ranks
@@ -57,6 +58,20 @@ def reciprocal_rank_fusion(rank_lists, k=RRF_K):
     return fused * (k + 1) / len(rank_lists)
 
 
+def expand_aliases(query):
+    """The query with the postings' name added for each skill it spells another way.
+
+    "js developer" becomes "js developer javascript". Keyword search matches
+    exact words, and the postings say "javascript", so without this the short
+    form finds nothing. A query that already uses the postings' name is left alone.
+    """
+    extra = [
+        skill for skill, other_spellings in ALIASES.items()
+        if not has_skill(query, skill) and any(has_skill(query, spelling) for spelling in other_spellings)
+    ]
+    return " ".join([query, *extra])
+
+
 FUSIONS = ("weighted", "rrf")
 
 
@@ -79,7 +94,7 @@ class HybridSearch:
     def scores(self, query, query_vector):
         """One fused score per job, from 0 to 1."""
         semantic = self.index.scores(query_vector)
-        keyword = self.bm25.scores(query)
+        keyword = self.bm25.scores(expand_aliases(query))
         if self.fusion == "rrf":
             return reciprocal_rank_fusion([ranks_from_scores(semantic), ranks_from_scores(keyword, positive_only=True)])
         return self.semantic_share * scale_to_unit(semantic) + (1 - self.semantic_share) * scale_to_unit(keyword)
