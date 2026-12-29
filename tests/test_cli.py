@@ -472,6 +472,13 @@ def test_diversity_changes_which_jobs_are_shown_but_keeps_the_best_one_first(run
     assert all(everything[r["job"]["id"]] == r["score"] for r in diverse)  # the scores are the plain ones
 
 
+def test_diversity_only_chooses_among_the_most_relevant_jobs(run):
+    assert cli.diversity_pool(1) == 10 and cli.diversity_pool(5) == 20
+    pool = {r["job"]["id"] for r in json.loads(run("search", "python llm", "-k", "12", "--json"))}
+    diverse = json.loads(run("search", "python llm", "-k", "3", "--diversity", "1", "--json"))
+    assert len(diverse) == 3 and {r["job"]["id"] for r in diverse} <= pool  # 4 x 3 = the top 12, even at full diversity
+
+
 def test_diversity_of_zero_is_the_plain_ranking(run):
     assert run("search", "python llm", "--diversity", "0") == run("search", "python llm")
 

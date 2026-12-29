@@ -140,6 +140,16 @@ def unit_fraction(text):
     return value
 
 
+def diversity_pool(k):
+    """How many of the most relevant jobs --diversity may choose from when k are shown.
+
+    Choosing from every job lets ones with little to do with the query in, only
+    because they resemble nothing else. Four times k, and at least ten, keeps
+    the choice among jobs that are relevant to begin with.
+    """
+    return max(4 * k, 10)
+
+
 def add_diversity_option(p):
     p.add_argument("--diversity", type=unit_fraction, default=0.0, metavar="AMOUNT",
                    help="from 0 to 1: how strongly to avoid showing postings that resemble one another "
@@ -298,8 +308,8 @@ def main(argv=None):
 
     if args.command in ("search", "similar"):
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
-        # diversifying picks k out of every fitting job, so rank them all first
-        pool = len(index.jobs) if args.diversity else args.k
+        # diversifying picks k out of a larger pool of the most relevant jobs
+        pool = diversity_pool(args.k) if args.diversity else args.k
         if args.command == "similar":
             try:
                 results = index.similar(args.job_id.strip().upper(), k=pool, allowed=allowed)
