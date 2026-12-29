@@ -7,7 +7,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
-from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, canonical_skill, explain, has_skill, match, mentions_skill, skill_gaps, skill_overlap
+from jobmatch.match import ALIASES, CITY_ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, canonical_city, canonical_skill, explain, has_skill, match, mentions_skill, skill_gaps, skill_overlap
 
 
 @pytest.fixture(scope="module")
@@ -235,6 +235,22 @@ def test_preferences_can_require_skills():
     assert Preferences(skills=("SQL", " python ")).allows(job)  # case and spaces do not matter
     assert not Preferences(skills=("python", "go")).allows(job)  # every skill asked for must be listed
     assert not Preferences(skills=("py",)).allows(job)  # part of a skill name is not enough
+
+
+def test_canonical_city_turns_an_older_name_into_the_current_one():
+    assert canonical_city("Bangalore") == "bengaluru"
+    assert canonical_city(" Gurugram ") == "gurgaon"
+    assert canonical_city("Pune") == "pune"
+
+
+def test_every_city_alias_points_at_a_city_some_posting_is_in(jobs):
+    assert set(CITY_ALIASES.values()) <= {job["location"].lower() for job in jobs}
+
+
+def test_preferences_location_accepts_an_older_city_name():
+    job = {"location": "Bengaluru", "remote": False, "type": "full-time", "stipend": 1, "skills": []}
+    assert Preferences(location="Bangalore").allows(job)
+    assert not Preferences(location="Bombay").allows(job)
 
 
 def test_canonical_skill_turns_an_alias_into_the_postings_name():

@@ -10,7 +10,7 @@ from .data import load_jobs
 from .embedder import Embedder
 from .hybrid import HybridSearch
 from .index import JobIndex
-from .match import Preferences, canonical_skill, explain, match, skill_gaps
+from .match import Preferences, canonical_city, canonical_skill, explain, match, skill_gaps
 from .profile import known_skills, parse_profile, profile_query
 from .resume import read_resume
 
@@ -70,9 +70,9 @@ def show_profile(path, as_json=False):
 
 
 def unknown_location_note(location, jobs):
-    """A hint for a --location that no posting is in (a typo, or 'Bangalore' for 'Bengaluru'), else None."""
+    """A hint for a --location that no posting is in (a typo, or a city with no jobs), else None."""
     cities = sorted({job["location"] for job in jobs if job["location"] != "Remote"})
-    if location.lower() in [city.lower() for city in cities] or location.lower() == "remote":
+    if canonical_city(location) in [city.lower() for city in cities] + ["remote"]:
         return None
     return (f"Note: no posting is in {location!r}, so only remote jobs can fit. "
             f"Cities in the data: {', '.join(cities)}.")

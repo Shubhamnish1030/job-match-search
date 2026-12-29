@@ -130,15 +130,24 @@ def test_a_listed_skill_or_its_alias_gets_no_note(offline_cli, capsys, skill):
 
 @pytest.mark.parametrize("command", [("search", "python"), ("match", "data/sample_resume.txt")])
 def test_a_location_no_posting_is_in_gets_a_note_on_stderr(offline_cli, capsys, command):
-    cli.main([*command, "-k", "50", "--location", "Bangalore", "--json"])
+    cli.main([*command, "-k", "50", "--location", "Kolkata", "--json"])
     captured = capsys.readouterr()
-    assert captured.err.startswith("Note: no posting is in 'Bangalore', so only remote jobs can fit.")
+    assert captured.err.startswith("Note: no posting is in 'Kolkata', so only remote jobs can fit.")
     assert "Bengaluru" in captured.err  # the cities that do exist are listed
     results = json.loads(captured.out)  # the note did not get mixed into the JSON
     assert results and all(r["job"]["remote"] for r in results)
 
 
-@pytest.mark.parametrize("location", ["Pune", "pune", "Remote"])
+def test_an_older_city_name_finds_the_same_jobs_as_the_current_one(offline_cli, capsys):
+    cli.main(["search", "python", "-k", "50", "--location", "Bangalore"])
+    old_name = capsys.readouterr()
+    cli.main(["search", "python", "-k", "50", "--location", "Bengaluru"])
+    new_name = capsys.readouterr()
+    assert old_name.err == "" and old_name.out == new_name.out
+    assert "[Bengaluru, " in old_name.out  # jobs tied to the city, not only remote ones
+
+
+@pytest.mark.parametrize("location", ["Pune", "pune", "Remote", "Gurugram", " bombay "])
 def test_a_known_location_gets_no_note(offline_cli, capsys, location):
     cli.main(["search", "python", "--location", location])
     assert capsys.readouterr().err == ""

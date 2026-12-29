@@ -29,6 +29,21 @@ ALIASES = {
 }
 
 
+# Older or alternative names of the cities the postings use.
+CITY_ALIASES = {
+    "bangalore": "bengaluru",
+    "gurugram": "gurgaon",
+    "bombay": "mumbai",
+    "madras": "chennai",
+}
+
+
+def canonical_city(name):
+    """A city name in lowercase, with an older name turned into the one the postings use ('Bangalore' -> 'bengaluru')."""
+    name = " ".join(name.lower().split())
+    return CITY_ALIASES.get(name, name)
+
+
 def canonical_skill(name):
     """The name the postings use for a skill: lowercase, and with an alias turned into its key ('k8s' -> 'kubernetes')."""
     name = " ".join(name.lower().split())
@@ -51,7 +66,7 @@ class Preferences:
         """True if the job breaks none of the constraints."""
         if self.remote_only and not job["remote"]:
             return False
-        if self.location and not job["remote"] and job["location"].lower() != self.location.lower():
+        if self.location and not job["remote"] and job["location"].lower() != canonical_city(self.location):
             return False
         if self.job_type and job["type"] != self.job_type:
             return False
