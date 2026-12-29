@@ -3,11 +3,13 @@
 Every answer is JSON. An error is {"error": "..."} with a 4xx status.
 """
 import json
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .hybrid import HybridSearch
 from .match import Preferences, explain, match
+from .profile import parse_profile
 
 
 class ApiError(Exception):
@@ -129,6 +131,7 @@ ENDPOINTS = {
     "GET /jobs/<id>/similar": "postings most like one; takes k and the filters",
     "GET /search": "postings closest in meaning to q; takes k, mode (semantic, hybrid, rrf), min_score and the filters",
     "POST /match": "jobs ranked for a resume: JSON body with resume, and optionally k and the filters (skills as a list)",
+    "POST /profile": "skills, years of experience and interests read from a resume: JSON body with resume",
 }
 
 
@@ -211,15 +214,25 @@ class JobAPI:
         results = match(resume, self.index, self.embedder, preferences_from_body(body), k=k)
         return 200, {"count": len(results), "results": [{**r, "why": explain(r)} for r in results]}
 
+    def profile(self, body):
+        """POST /profile with {"resume": "...text..."}: the skills, years of experience and interests read from it."""
+        check_names(body, ("resume",))
+        resume = field(body, "resume", str, "")
+        if not resume.strip():
+            raise ApiError(400, "Give the resume text as the string field 'resume'.")
+        return 200, asdict(parse_profile(resume, self.index.jobs))
+
     def post(self, path, body):
         """The (status, payload) for a POST whose JSON body is the dict `body`."""
         if path == "/match":
             return self.match(body)
+        if path == "/profile":
+            return self.profile(body)
         raise self.no_route(path, "POST")
 
     def method_for(self, path):
         """The one method this path answers to ("GET" or "POST"), or None if nothing is there."""
-        if path == "/match":
+        if path in ("/match", "/profile"):
             return "POST"
         parts = path.strip("/").split("/")
         if path in ("/", "/health", "/search", "/jobs") or (parts[0] == "jobs" and len(parts) == 2):

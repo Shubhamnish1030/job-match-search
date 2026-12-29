@@ -363,3 +363,24 @@ def test_every_listed_endpoint_exists_under_the_listed_method(api):
     for entry in ENDPOINTS:
         method, path = entry.split()
         assert api.method_for(path.replace("<id>", "J01")) == method, entry
+
+
+def test_profile_reads_skills_experience_and_interests_from_a_resume(base_url):
+    resume = "3 years of experience with Python and k8s. Interested in search and ranking."
+    status, body, _ = post(base_url + "/profile", {"resume": resume})
+    assert status == 200 and set(body) == {"skills", "years", "interests"}
+    assert body["years"] == 3.0 and body["interests"] == ["search", "ranking"]
+    assert "python" in body["skills"] and "kubernetes" in body["skills"]
+
+
+def test_profile_of_a_resume_that_states_no_experience_has_null_years(base_url):
+    assert post(base_url + "/profile", {"resume": "I like Go."})[1] == {"skills": ["go"], "years": None, "interests": []}
+
+
+@pytest.mark.parametrize("payload, message", [
+    ({}, "Give the resume text as the string field 'resume'."),
+    ({"resume": ["a"]}, "'resume' must be a string."),
+    ({"resume": "x", "k": 3}, "Unknown parameter: k. Allowed here: resume."),
+])
+def test_a_bad_profile_request_is_a_400(base_url, payload, message):
+    assert post(base_url + "/profile", payload)[:2] == (400, {"error": message})
