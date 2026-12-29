@@ -327,3 +327,27 @@ def test_method_for_knows_every_endpoint(api):
     assert [api.method_for(p) for p in ("/health", "/search", "/jobs", "/jobs/J01", "/match")] == [
         "GET", "GET", "GET", "GET", "POST"]
     assert api.method_for("/nope") is None and api.method_for("/jobs/J01/x/y") is None
+
+
+def test_similar_lists_the_postings_most_like_one(api, base_url):
+    status, body, _ = fetch(base_url + "/jobs/j07/similar?k=3")
+    expected = api.index.similar("J07", k=3)
+    assert status == 200 and body["id"] == "J07" and body["count"] == 3
+    assert [(r["job"]["id"], r["score"]) for r in body["results"]] == [
+        (job["id"], round(score, 4)) for job, score in expected]
+    assert "J07" not in [r["job"]["id"] for r in body["results"]]
+
+
+def test_similar_takes_the_filters(base_url):
+    body = fetch(base_url + "/jobs/J07/similar?k=50&type=full-time&remote_only=true")[1]
+    assert body["count"] and all(r["job"]["type"] == "full-time" and r["job"]["remote"] for r in body["results"])
+
+
+@pytest.mark.parametrize("path, status, message", [
+    ("/jobs/J999/similar", 404, "No job has the id 'J999'."),
+    ("/jobs/J07/similar?k=0", 400, "'k' must be from 1 to 50, not 0."),
+    ("/jobs/J07/similar?q=x", 400, "Unknown parameter: q. Allowed here: k, location, remote_only, type, min_stipend, skill."),
+    ("/jobs/J07/alike", 404, "There is nothing at /jobs/J07/alike."),
+])
+def test_a_bad_similar_request_says_what_is_wrong(base_url, path, status, message):
+    assert fetch(base_url + path)[:2] == (status, {"error": message})

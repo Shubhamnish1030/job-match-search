@@ -170,6 +170,20 @@ class JobAPI:
             "results": [{"score": round(score, 4), "job": job} for job, score in results],
         }
 
+    def similar(self, job_id, params):
+        """GET /jobs/<id>/similar?k=...: the postings most like this one. Takes the /jobs filters too."""
+        check_names(params, ("k", *FILTER_PARAMS))
+        job = self.job(job_id)
+        k = parse_int(params, "k", default=5, lowest=1, highest=MAX_K)
+        prefs = preferences_from_params(params)
+        allowed = {other["id"] for other in self.index.jobs if prefs.allows(other)}
+        results = self.index.similar(job["id"], k=k, allowed=allowed)
+        return 200, {
+            "id": job["id"],
+            "count": len(results),
+            "results": [{"score": round(score, 4), "job": other} for other, score in results],
+        }
+
     def match(self, body):
         """POST /match with {"resume": "...text..."}: the jobs ranked for that resume, each with its "why".
 
@@ -198,6 +212,8 @@ class JobAPI:
         parts = path.strip("/").split("/")
         if path in ("/health", "/search", "/jobs") or (parts[0] == "jobs" and len(parts) == 2):
             return "GET"
+        if parts[0] == "jobs" and len(parts) == 3 and parts[2] == "similar":
+            return "GET"
         return None
 
     def no_route(self, path, method):
@@ -221,6 +237,8 @@ class JobAPI:
         parts = path.strip("/").split("/")
         if parts[0] == "jobs" and len(parts) == 2:
             return 200, self.job(parts[1])
+        if parts[0] == "jobs" and len(parts) == 3 and parts[2] == "similar":
+            return self.similar(parts[1], params)
         raise self.no_route(path, "GET")
 
 
