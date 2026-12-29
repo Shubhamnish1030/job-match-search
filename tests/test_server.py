@@ -10,6 +10,7 @@ import pytest
 
 from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
+from jobmatch.diversify import diversity_pool, mmr
 from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
 from jobmatch.match import Preferences, explain, match
@@ -156,11 +157,13 @@ def test_search_gives_the_same_ranking_as_the_index(api, base_url):
     ("q=python&k=51", "'k' must be from 1 to 50, not 51."),
     ("q=python&k=many", "'k' must be a whole number, not 'many'."),
     ("q=python&q=go", "Give 'q' once, not 2 times."),
-    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k, mode, min_score, "
+    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k, mode, min_score, diversity, "
                          "location, remote_only, type, min_stipend, skill."),
     ("q=python&min_score=high", "'min_score' must be a number, not 'high'."),
     ("q=python&min_score=nan", "'min_score' must be a number, not 'nan'."),
     ("q=python&mode=fuzzy", "'mode' must be one of semantic, hybrid, rrf, not 'fuzzy'."),
+    ("q=python&diversity=2", "'diversity' must be from 0 to 1, not 2."),
+    ("q=python&diversity=some", "'diversity' must be a number, not 'some'."),
     ("q=python&type=gig", "'type' must be internship or full-time, not 'gig'."),
     ("q=" + "x" * 1001, "'q' is 1001 characters long; the limit is 1000."),
 ])
@@ -346,7 +349,7 @@ def test_similar_takes_the_filters(base_url):
 @pytest.mark.parametrize("path, status, message", [
     ("/jobs/J999/similar", 404, "No job has the id 'J999'."),
     ("/jobs/J07/similar?k=0", 400, "'k' must be from 1 to 50, not 0."),
-    ("/jobs/J07/similar?q=x", 400, "Unknown parameter: q. Allowed here: k, location, remote_only, type, min_stipend, skill."),
+    ("/jobs/J07/similar?q=x", 400, "Unknown parameter: q. Allowed here: k, diversity, location, remote_only, type, min_stipend, skill."),
     ("/jobs/J07/alike", 404, "There is nothing at /jobs/J07/alike."),
 ])
 def test_a_bad_similar_request_says_what_is_wrong(base_url, path, status, message):
@@ -384,3 +387,21 @@ def test_profile_of_a_resume_that_states_no_experience_has_null_years(base_url):
 ])
 def test_a_bad_profile_request_is_a_400(base_url, payload, message):
     assert post(base_url + "/profile", payload)[:2] == (400, {"error": message})
+
+
+def test_search_diversity_picks_with_mmr_from_the_most_relevant_jobs(api, base_url):
+    pool = api.index.search(api.embedder.embed_query("python llm"), k=diversity_pool(5))
+    expected = mmr(pool, api.index, k=5, diversity=0.9)
+    body = fetch(base_url + "/search?q=python+llm&k=5&diversity=0.9")[1]
+    plain = fetch(base_url + "/search?q=python+llm&k=5")[1]
+    assert [r["job"]["id"] for r in body["results"]] == [job["id"] for job, _ in expected]
+    assert body["results"][0] == plain["results"][0] and body["results"] != plain["results"]
+    assert fetch(base_url + "/search?q=python+llm&k=5&diversity=0")[1] == plain
+
+
+def test_similar_diversity_changes_the_list_but_never_returns_the_job_itself(base_url):
+    plain = fetch(base_url + "/jobs/J05/similar?k=5")[1]
+    diverse = fetch(base_url + "/jobs/J05/similar?k=5&diversity=0.9")[1]
+    assert diverse["count"] == 5 and diverse["results"][0] == plain["results"][0]
+    assert diverse["results"] != plain["results"]
+    assert "J05" not in [r["job"]["id"] for r in diverse["results"]]

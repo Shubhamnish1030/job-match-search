@@ -7,6 +7,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .diversify import diversity_pool, mmr
 from .hybrid import HybridSearch
 from .match import Preferences, explain, match
 from .profile import parse_profile
@@ -79,6 +80,14 @@ def parse_float(params, name, default=None):
     return value
 
 
+def parse_diversity(params):
+    """The 'diversity' parameter: 0 (off, the default) to 1, as for the command line's --diversity."""
+    value = parse_float(params, "diversity", 0.0)
+    if not 0 <= value <= 1:
+        raise ApiError(400, f"'diversity' must be from 0 to 1, not {value:g}.")
+    return value
+
+
 def preferences_from_params(params):
     """The Preferences the filter parameters ask for. The names match the command line's options."""
     job_type = one(params, "type")
@@ -128,8 +137,9 @@ ENDPOINTS = {
     "GET /health": "status and the number of postings",
     "GET /jobs": "postings that fit the filters: location, remote_only, type, min_stipend, skill (repeatable)",
     "GET /jobs/<id>": "one posting",
-    "GET /jobs/<id>/similar": "postings most like one; takes k and the filters",
-    "GET /search": "postings closest in meaning to q; takes k, mode (semantic, hybrid, rrf), min_score and the filters",
+    "GET /jobs/<id>/similar": "postings most like one; takes k, diversity and the filters",
+    "GET /search": "postings closest in meaning to q; takes k, mode (semantic, hybrid, rrf), min_score, "
+                   "diversity (0 to 1) and the filters",
     "POST /match": "jobs ranked for a resume: JSON body with resume, and optionally k and the filters (skills as a list)",
     "POST /profile": "skills, years of experience and interests read from a resume: JSON body with resume",
 }
@@ -158,7 +168,7 @@ class JobAPI:
         mode=hybrid mixes in keyword matches and mode=rrf fuses the two rankings by position;
         either way the scores then run from 0 to 1 within the query.
         """
-        check_names(params, ("q", "k", "mode", "min_score", *FILTER_PARAMS))
+        check_names(params, ("q", "k", "mode", "min_score", "diversity", *FILTER_PARAMS))
         mode = one(params, "mode", "semantic")
         if mode not in SEARCH_MODES:
             raise ApiError(400, f"'mode' must be one of {', '.join(SEARCH_MODES)}, not {mode!r}.")
@@ -169,15 +179,19 @@ class JobAPI:
             raise ApiError(400, f"'q' is {len(query)} characters long; the limit is {MAX_QUERY_CHARS}.")
         k = parse_int(params, "k", default=5, lowest=1, highest=MAX_K)
         min_score = parse_float(params, "min_score")
+        diversity = parse_diversity(params)
+        pool = diversity_pool(k) if diversity else k
         prefs = preferences_from_params(params)
         allowed = {job["id"] for job in self.index.jobs if prefs.allows(job)}
         vector = self.embedder.embed_query(query)
         if mode == "semantic":
-            results = self.index.search(vector, k=k, allowed=allowed)
+            results = self.index.search(vector, k=pool, allowed=allowed)
         else:
-            results = self.hybrid[mode].search(query, vector, k=k, allowed=allowed)
+            results = self.hybrid[mode].search(query, vector, k=pool, allowed=allowed)
         if min_score is not None:
             results = [(job, score) for job, score in results if score >= min_score]
+        if diversity:
+            results = mmr(results, self.index, k=k, diversity=diversity)  # listed in the order picked
         return 200, {
             "query": query,
             "mode": mode,
@@ -187,12 +201,15 @@ class JobAPI:
 
     def similar(self, job_id, params):
         """GET /jobs/<id>/similar?k=...: the postings most like this one. Takes the /jobs filters too."""
-        check_names(params, ("k", *FILTER_PARAMS))
+        check_names(params, ("k", "diversity", *FILTER_PARAMS))
         job = self.job(job_id)
         k = parse_int(params, "k", default=5, lowest=1, highest=MAX_K)
+        diversity = parse_diversity(params)
         prefs = preferences_from_params(params)
         allowed = {other["id"] for other in self.index.jobs if prefs.allows(other)}
-        results = self.index.similar(job["id"], k=k, allowed=allowed)
+        results = self.index.similar(job["id"], k=diversity_pool(k) if diversity else k, allowed=allowed)
+        if diversity:
+            results = mmr(results, self.index, k=k, diversity=diversity)
         return 200, {
             "id": job["id"],
             "count": len(results),

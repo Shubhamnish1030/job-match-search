@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .data import load_jobs
-from .diversify import mmr
+from .diversify import diversity_pool, mmr
 from .embedder import Embedder
 from .hybrid import FUSIONS, HybridSearch
 from .index import JobIndex
@@ -139,16 +139,6 @@ def unit_fraction(text):
     if not 0 <= value <= 1:
         raise argparse.ArgumentTypeError(f"must be a number from 0 to 1 (got {text!r})")
     return value
-
-
-def diversity_pool(k):
-    """How many of the most relevant jobs --diversity may choose from when k are shown.
-
-    Choosing from every job lets ones with little to do with the query in, only
-    because they resemble nothing else. Four times k, and at least ten, keeps
-    the choice among jobs that are relevant to begin with.
-    """
-    return max(4 * k, 10)
 
 
 def add_diversity_option(p):

@@ -2,6 +2,16 @@
 import numpy as np
 
 
+def diversity_pool(k):
+    """How many of the most relevant jobs to choose from when k diversified results are wanted.
+
+    Choosing from every job lets ones with little to do with the query in, only
+    because they resemble nothing else. Four times k, and at least ten, keeps
+    the choice among jobs that are relevant to begin with.
+    """
+    return max(4 * k, 10)
+
+
 def mmr(results, index, k=5, diversity=0.3):
     """Pick k of the (job, score) results by maximal marginal relevance, in the order picked.
 

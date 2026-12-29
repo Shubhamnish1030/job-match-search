@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from jobmatch.diversify import mmr
+from jobmatch.diversify import diversity_pool, mmr
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex
 
@@ -54,3 +54,7 @@ def test_k_larger_than_the_results_returns_them_all_and_k_of_zero_none(index):
 def test_diversity_outside_zero_to_one_is_refused(index, diversity):
     with pytest.raises(ValueError, match="diversity must be between 0 and 1"):
         mmr(RESULTS, index, diversity=diversity)
+
+
+def test_diversity_pool_is_four_times_k_and_at_least_ten():
+    assert [diversity_pool(k) for k in (1, 2, 3, 5, 50)] == [10, 10, 12, 20, 200]
