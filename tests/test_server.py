@@ -9,6 +9,7 @@ import pytest
 
 from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
+from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
 from jobmatch.server import ApiError, JobAPI, make_server
 
@@ -147,10 +148,11 @@ def test_search_gives_the_same_ranking_as_the_index(api, base_url):
     ("q=python&k=51", "'k' must be from 1 to 50, not 51."),
     ("q=python&k=many", "'k' must be a whole number, not 'many'."),
     ("q=python&q=go", "Give 'q' once, not 2 times."),
-    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k, min_score, "
+    ("q=python&limit=3", "Unknown parameter: limit. Allowed here: q, k, mode, min_score, "
                          "location, remote_only, type, min_stipend, skill."),
     ("q=python&min_score=high", "'min_score' must be a number, not 'high'."),
     ("q=python&min_score=nan", "'min_score' must be a number, not 'nan'."),
+    ("q=python&mode=fuzzy", "'mode' must be one of semantic, hybrid, rrf, not 'fuzzy'."),
     ("q=python&type=gig", "'type' must be internship or full-time, not 'gig'."),
     ("q=" + "x" * 1001, "'q' is 1001 characters long; the limit is 1000."),
 ])
@@ -178,3 +180,21 @@ def test_search_min_score_drops_weak_results(base_url):
 def test_search_that_fits_nothing_is_an_empty_list(base_url):
     status, body, _ = fetch(base_url + "/search?q=python&min_stipend=999999999")
     assert status == 200 and body["count"] == 0 and body["results"] == []
+
+
+def test_search_mode_defaults_to_semantic(base_url):
+    default = fetch(base_url + "/search?q=python+sql")[1]
+    assert default["mode"] == "semantic"
+    assert fetch(base_url + "/search?q=python+sql&mode=semantic")[1] == default
+
+
+@pytest.mark.parametrize("mode, fusion", [("hybrid", "weighted"), ("rrf", "rrf")])
+def test_search_mode_hybrid_and_rrf_match_hybrid_search(api, base_url, mode, fusion):
+    query = "kubernetes on call"
+    expected = HybridSearch(api.index, fusion=fusion).search(query, api.embedder.embed_query(query), k=4)
+    body = fetch(base_url + "/search?q=" + quote(query) + f"&k=4&mode={mode}&type=full-time")[1]
+    assert body["mode"] == mode and body["count"] == 4
+    assert all(r["job"]["type"] == "full-time" and 0 <= r["score"] <= 1.0001 for r in body["results"])
+    unfiltered = fetch(base_url + "/search?q=" + quote(query) + f"&k=4&mode={mode}")[1]
+    assert [(r["job"]["id"], r["score"]) for r in unfiltered["results"]] == [
+        (job["id"], round(score, 4)) for job, score in expected]

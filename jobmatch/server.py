@@ -6,6 +6,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .hybrid import HybridSearch
 from .match import Preferences
 
 
@@ -20,6 +21,7 @@ class ApiError(Exception):
 
 MAX_K = 50            # the most results one request may ask for
 MAX_QUERY_CHARS = 1000
+SEARCH_MODES = ("semantic", "hybrid", "rrf")
 FILTER_PARAMS = ("location", "remote_only", "type", "min_stipend", "skill")
 JOB_TYPES = ("internship", "full-time")
 
@@ -94,6 +96,7 @@ class JobAPI:
         self.index = index
         self.embedder = embedder
         self.by_id = {job["id"]: job for job in index.jobs}
+        self.hybrid = {"hybrid": HybridSearch(index), "rrf": HybridSearch(index, fusion="rrf")}
 
     def job(self, job_id):
         """The posting with this id, in any letter case, or a 404."""
@@ -106,8 +109,13 @@ class JobAPI:
         """GET /search?q=...&k=...: the k postings closest in meaning to q.
 
         Takes the /jobs filters too, applied before ranking, and min_score to drop weak results.
+        mode=hybrid mixes in keyword matches and mode=rrf fuses the two rankings by position;
+        either way the scores then run from 0 to 1 within the query.
         """
-        check_names(params, ("q", "k", "min_score", *FILTER_PARAMS))
+        check_names(params, ("q", "k", "mode", "min_score", *FILTER_PARAMS))
+        mode = one(params, "mode", "semantic")
+        if mode not in SEARCH_MODES:
+            raise ApiError(400, f"'mode' must be one of {', '.join(SEARCH_MODES)}, not {mode!r}.")
         query = (one(params, "q") or "").strip()
         if not query:
             raise ApiError(400, "Give the search text as 'q', for example /search?q=backend+internship.")
@@ -117,11 +125,16 @@ class JobAPI:
         min_score = parse_float(params, "min_score")
         prefs = preferences_from_params(params)
         allowed = {job["id"] for job in self.index.jobs if prefs.allows(job)}
-        results = self.index.search(self.embedder.embed_query(query), k=k, allowed=allowed)
+        vector = self.embedder.embed_query(query)
+        if mode == "semantic":
+            results = self.index.search(vector, k=k, allowed=allowed)
+        else:
+            results = self.hybrid[mode].search(query, vector, k=k, allowed=allowed)
         if min_score is not None:
             results = [(job, score) for job, score in results if score >= min_score]
         return 200, {
             "query": query,
+            "mode": mode,
             "count": len(results),
             "results": [{"score": round(score, 4), "job": job} for job, score in results],
         }
