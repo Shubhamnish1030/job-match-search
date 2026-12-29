@@ -1,4 +1,4 @@
-"""Command line: python -m jobmatch {index,search,match,gaps,show,profile}"""
+"""Command line: python -m jobmatch {index,search,match,gaps,list,show,profile}"""
 import argparse
 import difflib
 import json
@@ -90,7 +90,7 @@ def unknown_skill_note(skill, jobs):
 
 def nothing_found(args):
     """The line shown in place of an empty result list."""
-    if args.min_score is not None:
+    if getattr(args, "min_score", None) is not None:
         return f"No jobs score {args.min_score:g} or higher with these preferences."
     return "No jobs satisfy these preferences."
 
@@ -127,15 +127,44 @@ def positive_int(text):
     return value
 
 
-def add_result_options(p):
-    """The filters and output options shared by `search` and `match`."""
-    p.add_argument("-k", type=positive_int, default=5, help="how many results to show (default 5)")
+def add_filter_options(p):
+    """The preference filters, shared by every command that lists jobs."""
     p.add_argument("--location", help="city you will work from (remote jobs always fit)")
     p.add_argument("--remote-only", action="store_true", help="only jobs that can be done remotely")
     p.add_argument("--type", choices=["internship", "full-time"])
     p.add_argument("--min-stipend", type=int, default=0, help="lowest pay to show, INR per month")
     p.add_argument("--skill", action="append", default=[], metavar="SKILL",
                    help="only jobs that list this skill; repeat it to require several")
+
+
+def preferences_from(args, jobs):
+    """The Preferences the filter options ask for. Prints a note for a city or skill that no posting has."""
+    notes = [unknown_location_note(args.location, jobs)] if args.location else []
+    notes += [unknown_skill_note(skill, jobs) for skill in args.skill]
+    for note in notes:
+        if note:
+            print(note, file=sys.stderr)  # stderr, so --json output stays valid JSON
+    return Preferences(args.location, args.remote_only, args.type, args.min_stipend, tuple(args.skill))
+
+
+def list_jobs(args):
+    """Print every posting that fits the filters, in file order. Needs no embedding model."""
+    jobs = load_jobs()
+    prefs = preferences_from(args, jobs)
+    fitting = [job for job in jobs if prefs.allows(job)]
+    if args.json:
+        print_json(fitting)
+        return
+    if not fitting:
+        print(nothing_found(args))
+    for job in fitting:
+        print(describe(job))
+
+
+def add_result_options(p):
+    """The filters and output options shared by `search`, `match` and `gaps`."""
+    p.add_argument("-k", type=positive_int, default=5, help="how many results to show (default 5)")
+    add_filter_options(p)
     p.add_argument("--min-score", type=float, default=None, metavar="SCORE",
                    help="hide results that score below this (scores run from about 0 to 1)")
     p.add_argument("--json", action="store_true", help="print the results as a JSON list")
@@ -164,6 +193,10 @@ def main(argv=None):
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
     add_result_options(p)
 
+    p = sub.add_parser("list", help="list the postings that fit the filters, without ranking them")
+    add_filter_options(p)
+    p.add_argument("--json", action="store_true", help="print the postings as a JSON list")
+
     p = sub.add_parser("show", help="print one posting in full")
     p.add_argument("job_id", help="the id printed in front of each result, for example J05")
     p.add_argument("--json", action="store_true", help="print the posting as JSON")
@@ -175,6 +208,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "show":
         show_job(args.job_id, args.json)
+        return
+    if args.command == "list":
+        list_jobs(args)
         return
     if args.command == "profile":
         show_profile(args.resume, args.json)
@@ -193,15 +229,7 @@ def main(argv=None):
         return
 
     index = get_index(embedder)
-    if args.location:
-        note = unknown_location_note(args.location, index.jobs)
-        if note:
-            print(note, file=sys.stderr)  # stderr, so --json output stays valid JSON
-    for skill in args.skill:
-        note = unknown_skill_note(skill, index.jobs)
-        if note:
-            print(note, file=sys.stderr)
-    prefs = Preferences(args.location, args.remote_only, args.type, args.min_stipend, tuple(args.skill))
+    prefs = preferences_from(args, index.jobs)
 
     if args.command == "search":
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}

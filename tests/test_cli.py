@@ -346,3 +346,37 @@ def test_gaps_says_so_when_the_resume_has_every_listed_skill(run, tmp_path):
 def test_gaps_with_no_fitting_job(run):
     assert run("gaps", "data/sample_resume.txt", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
     assert json.loads(run("gaps", "data/sample_resume.txt", "--min-stipend", "999999999", "--json")) == []
+
+
+def test_list_prints_every_posting_in_file_order_without_loading_the_model(run, no_model):
+    jobs = load_jobs()
+    lines = run("list").splitlines()
+    assert [line.split()[0] for line in lines] == [j["id"] for j in jobs]
+    assert lines[0] == cli.describe(jobs[0])
+
+
+def test_list_applies_the_same_filters_as_search(run, no_model):
+    jobs = load_jobs()
+    lines = run("list", "--type", "internship", "--location", "Pune", "--min-stipend", "30000", "--skill", "python").splitlines()
+    expected = [
+        j["id"] for j in jobs
+        if j["type"] == "internship" and (j["remote"] or j["location"] == "Pune")
+        and j["stipend"] >= 30000 and "python" in j["skills"]
+    ]
+    assert expected and [line.split()[0] for line in lines] == expected
+
+
+def test_list_json_is_the_fitting_postings_as_stored(run, no_model):
+    jobs = load_jobs()
+    assert json.loads(run("list", "--remote-only", "--json")) == [j for j in jobs if j["remote"]]
+
+
+def test_list_says_so_when_no_posting_fits(run, no_model):
+    assert run("list", "--min-stipend", "999999999") == "No jobs satisfy these preferences.\n"
+
+
+def test_list_json_of_an_unlisted_skill_is_empty_with_a_note(offline_cli, no_model, capsys):
+    cli.main(["list", "--skill", "cobol", "--json"])
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == []
+    assert "no posting lists the skill 'cobol'" in captured.err
