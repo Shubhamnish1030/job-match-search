@@ -57,17 +57,32 @@ def reciprocal_rank_fusion(rank_lists, k=RRF_K):
     return fused * (k + 1) / len(rank_lists)
 
 
+FUSIONS = ("weighted", "rrf")
+
+
 class HybridSearch:
-    def __init__(self, index, semantic_share=SEMANTIC_SHARE):
+    """Semantic and keyword search over one index, fused into a single score from 0 to 1.
+
+    fusion="weighted" scales both scores to 0..1 and mixes them by `semantic_share`.
+    fusion="rrf" uses reciprocal rank fusion, which looks only at each job's rank
+    in the two lists and has no weight to tune.
+    """
+
+    def __init__(self, index, semantic_share=SEMANTIC_SHARE, fusion="weighted"):
+        if fusion not in FUSIONS:
+            raise ValueError(f"fusion must be one of {FUSIONS}, not {fusion!r}")
         self.index = index
         self.bm25 = BM25([job_text(j) for j in index.jobs])
         self.semantic_share = semantic_share
+        self.fusion = fusion
 
     def scores(self, query, query_vector):
-        """One score per job, from 0 to 1: both scores scaled, weighted and added."""
-        semantic = scale_to_unit(self.index.scores(query_vector))
-        keyword = scale_to_unit(self.bm25.scores(query))
-        return self.semantic_share * semantic + (1 - self.semantic_share) * keyword
+        """One fused score per job, from 0 to 1."""
+        semantic = self.index.scores(query_vector)
+        keyword = self.bm25.scores(query)
+        if self.fusion == "rrf":
+            return reciprocal_rank_fusion([ranks_from_scores(semantic), ranks_from_scores(keyword, positive_only=True)])
+        return self.semantic_share * scale_to_unit(semantic) + (1 - self.semantic_share) * scale_to_unit(keyword)
 
     def search(self, query, query_vector, k=5, allowed=None):
         """Top-k (job, score), the same shape JobIndex.search returns."""

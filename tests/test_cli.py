@@ -222,6 +222,21 @@ def test_search_hybrid_returns_k_jobs_and_keeps_the_filters(run):
     assert all(0 <= r["score"] <= 1.0001 for r in results)
 
 
+def test_search_hybrid_with_rrf_fusion_ranks_by_position(run):
+    results = json.loads(run("search", "kubernetes go controllers", "--hybrid", "--fusion", "rrf", "-k", "4", "--json"))
+    assert len(results) == 4 and results[0]["job"]["id"] == "J24"
+    assert results[0]["score"] == pytest.approx(1.0)  # first by meaning and by keyword
+    weighted = json.loads(run("search", "kubernetes go controllers", "--hybrid", "--fusion", "weighted", "-k", "4", "--json"))
+    assert weighted == json.loads(run("search", "kubernetes go controllers", "--hybrid", "-k", "4", "--json"))
+    assert [r["score"] for r in weighted] != [r["score"] for r in results]
+
+
+def test_fusion_without_hybrid_is_refused(run):
+    with pytest.raises(SystemExit) as exit_info:
+        run("search", "python", "--fusion", "rrf")
+    assert str(exit_info.value.code) == "--fusion only applies to hybrid search. Add --hybrid."
+
+
 def test_index_command_reports_how_many_jobs_it_saved(run):
     out = run("index")
     assert out.startswith(f"Indexed {len(load_jobs())} jobs")

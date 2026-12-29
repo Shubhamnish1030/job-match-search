@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .data import load_jobs
 from .embedder import Embedder
-from .hybrid import HybridSearch
+from .hybrid import FUSIONS, HybridSearch
 from .index import JobIndex
 from .match import Preferences, canonical_city, canonical_skill, explain, match, skill_gaps
 from .profile import known_skills, parse_profile, profile_query
@@ -209,6 +209,8 @@ def main(argv=None):
     p.add_argument("query")
     p.add_argument("--hybrid", action="store_true",
                    help="mix in keyword (BM25) matches; scores then run from 0 to 1 within this query")
+    p.add_argument("--fusion", choices=FUSIONS, default=None,
+                   help="how --hybrid joins the two rankings: weighted scores (default) or reciprocal rank fusion")
     add_result_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
@@ -258,6 +260,8 @@ def main(argv=None):
         return
     if args.command == "search" and not args.query.strip():
         sys.exit("The search query is empty. Describe the job you are looking for.")
+    if args.command == "search" and args.fusion and not args.hybrid:
+        sys.exit("--fusion only applies to hybrid search. Add --hybrid.")
     resume = None
     if args.command in ("match", "gaps"):
         resume = read_resume_or_exit(args.resume)  # before the model loads, so a bad path fails fast
@@ -281,7 +285,8 @@ def main(argv=None):
                 sys.exit(f"No job has the id {args.job_id!r}.")
         elif args.hybrid:
             query_vector = embedder.embed_query(args.query)
-            results = HybridSearch(index).search(args.query, query_vector, k=args.k, allowed=allowed)
+            hybrid = HybridSearch(index, fusion=args.fusion or "weighted")
+            results = hybrid.search(args.query, query_vector, k=args.k, allowed=allowed)
         else:
             results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
         if args.min_score is not None:

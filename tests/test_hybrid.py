@@ -95,3 +95,30 @@ def test_rrf_gives_nothing_for_a_ranking_the_item_is_not_in():
     assert fused[0] == pytest.approx(0.5)  # first in one ranking, absent from the other
     assert fused[1] > fused[0]
     assert reciprocal_rank_fusion([]).size == 0
+
+
+def test_rrf_fusion_puts_a_job_both_rankings_agree_on_first(small_index):
+    toward_b = np.array([0.0, 1.0, 0.2], dtype=np.float32)
+    hybrid = HybridSearch(small_index, fusion="rrf")
+    results = hybrid.search("kubernetes", toward_b, k=3)
+    assert results[0][0]["id"] == "B" and results[0][1] == pytest.approx(1.0)  # first by meaning and by keyword
+
+
+def test_rrf_fusion_counts_a_job_without_a_shared_word_as_unranked_by_keywords(small_index):
+    toward_c = np.array([0.0, 0.1, 1.0], dtype=np.float32)
+    scores = HybridSearch(small_index, fusion="rrf").scores("python", toward_c)
+    semantic_only = (RRF_K + 1) / 2 / (RRF_K + 1)  # C: first by meaning, no word in common with the query
+    assert scores[2] == pytest.approx(semantic_only)
+    assert scores[0] == pytest.approx((1 / (RRF_K + 3) + 1 / (RRF_K + 1)) * (RRF_K + 1) / 2)  # A: third and first
+
+
+def test_rrf_fusion_ignores_the_semantic_share(small_index):
+    toward_c = np.array([0.0, 0.1, 1.0], dtype=np.float32)
+    a = HybridSearch(small_index, semantic_share=0.1, fusion="rrf").scores("python", toward_c)
+    b = HybridSearch(small_index, semantic_share=0.9, fusion="rrf").scores("python", toward_c)
+    assert np.allclose(a, b)
+
+
+def test_an_unknown_fusion_is_refused(small_index):
+    with pytest.raises(ValueError, match="fusion must be one of"):
+        HybridSearch(small_index, fusion="average")
