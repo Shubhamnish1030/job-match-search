@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .data import load_jobs
+from .diversify import mmr
 from .embedder import Embedder
 from .hybrid import FUSIONS, HybridSearch
 from .index import JobIndex
@@ -128,6 +129,23 @@ def positive_int(text):
     return value
 
 
+def unit_fraction(text):
+    """argparse type for --diversity: a number from 0 to 1."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError(f"must be a number from 0 to 1 (got {text!r})")
+    return value
+
+
+def add_diversity_option(p):
+    p.add_argument("--diversity", type=unit_fraction, default=0.0, metavar="AMOUNT",
+                   help="from 0 to 1: how strongly to avoid showing postings that resemble one another "
+                        "(default 0, off). Results are then listed in the order picked, not by score")
+
+
 def add_filter_options(p):
     """The preference filters, shared by every command that lists jobs."""
     p.add_argument("--location", help="city you will work from (remote jobs always fit)")
@@ -211,6 +229,7 @@ def main(argv=None):
                    help="mix in keyword (BM25) matches; scores then run from 0 to 1 within this query")
     p.add_argument("--fusion", choices=FUSIONS, default=None,
                    help="how --hybrid joins the two rankings: weighted scores (default) or reciprocal rank fusion")
+    add_diversity_option(p)
     add_result_options(p)
 
     p = sub.add_parser("match", help="rank jobs for a resume")
@@ -221,6 +240,7 @@ def main(argv=None):
 
     p = sub.add_parser("similar", help="find the postings most like a given one")
     p.add_argument("job_id", help="the id of the posting to start from, for example J05")
+    add_diversity_option(p)
     add_result_options(p)
 
     p = sub.add_parser("gaps", help="list the skills a resume lacks for its best matches")
@@ -278,19 +298,23 @@ def main(argv=None):
 
     if args.command in ("search", "similar"):
         allowed = {job["id"] for job in index.jobs if prefs.allows(job)}
+        # diversifying picks k out of every fitting job, so rank them all first
+        pool = len(index.jobs) if args.diversity else args.k
         if args.command == "similar":
             try:
-                results = index.similar(args.job_id.strip().upper(), k=args.k, allowed=allowed)
+                results = index.similar(args.job_id.strip().upper(), k=pool, allowed=allowed)
             except KeyError:
                 sys.exit(f"No job has the id {args.job_id!r}.")
         elif args.hybrid:
             query_vector = embedder.embed_query(args.query)
             hybrid = HybridSearch(index, fusion=args.fusion or "weighted")
-            results = hybrid.search(args.query, query_vector, k=args.k, allowed=allowed)
+            results = hybrid.search(args.query, query_vector, k=pool, allowed=allowed)
         else:
-            results = index.search(embedder.embed_query(args.query), k=args.k, allowed=allowed)
+            results = index.search(embedder.embed_query(args.query), k=pool, allowed=allowed)
         if args.min_score is not None:
             results = [(job, score) for job, score in results if score >= args.min_score]
+        if args.diversity:
+            results = mmr(results, index, k=args.k, diversity=args.diversity)
         if args.json:
             print_json([{"score": round(score, 4), "job": job} for job, score in results])
             return

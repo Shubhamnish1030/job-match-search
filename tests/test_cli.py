@@ -461,3 +461,37 @@ def test_similar_exits_with_a_message_for_an_unknown_id(run):
     with pytest.raises(SystemExit) as exit_info:
         run("similar", "J99")
     assert str(exit_info.value.code) == "No job has the id 'J99'."
+
+
+def test_diversity_changes_which_jobs_are_shown_but_keeps_the_best_one_first(run):
+    plain = json.loads(run("search", "python llm", "-k", "5", "--json"))
+    diverse = json.loads(run("search", "python llm", "-k", "5", "--diversity", "0.9", "--json"))
+    assert len(diverse) == 5 and diverse[0] == plain[0]
+    assert [r["job"]["id"] for r in diverse] != [r["job"]["id"] for r in plain]
+    everything = {r["job"]["id"]: r["score"] for r in json.loads(run("search", "python llm", "-k", "500", "--json"))}
+    assert all(everything[r["job"]["id"]] == r["score"] for r in diverse)  # the scores are the plain ones
+
+
+def test_diversity_of_zero_is_the_plain_ranking(run):
+    assert run("search", "python llm", "--diversity", "0") == run("search", "python llm")
+
+
+def test_diversity_keeps_the_filters_and_min_score(run):
+    scores = _json_scores(run("search", "python llm", "-k", "50", "--type", "internship", "--json"))
+    cutoff = (scores[3] + scores[4]) / 2
+    diverse = json.loads(run("search", "python llm", "-k", "50", "--type", "internship",
+                             "--min-score", str(cutoff), "--diversity", "0.8", "--json"))
+    assert len(diverse) == 4 and all(r["job"]["type"] == "internship" and r["score"] >= cutoff for r in diverse)
+
+
+def test_diversity_works_with_hybrid_and_with_similar(run):
+    assert len(run("search", "python llm", "--hybrid", "--diversity", "0.5", "-k", "4").splitlines()) == 4
+    lines = run("similar", "J05", "--diversity", "0.5", "-k", "4").splitlines()
+    assert len(lines) == 4 and "J05" not in _ids("\n".join(lines))
+
+
+@pytest.mark.parametrize("bad", ["1.5", "-0.2", "lots"])
+def test_diversity_must_be_from_zero_to_one(run, capsys, bad):
+    with pytest.raises(SystemExit):
+        run("search", "python", "--diversity", bad)
+    assert "must be a number from 0 to 1" in capsys.readouterr().err
