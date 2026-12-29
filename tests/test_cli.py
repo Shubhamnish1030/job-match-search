@@ -380,3 +380,23 @@ def test_list_json_of_an_unlisted_skill_is_empty_with_a_note(offline_cli, no_mod
     captured = capsys.readouterr()
     assert json.loads(captured.out) == []
     assert "no posting lists the skill 'cobol'" in captured.err
+
+
+def test_list_sort_stipend_puts_the_highest_pay_first(run, no_model):
+    listed = json.loads(run("list", "--type", "internship", "--sort", "stipend", "--json"))
+    stipends = [j["stipend"] for j in listed]
+    assert stipends == sorted(stipends, reverse=True) and stipends[0] > stipends[-1]
+    assert {j["id"] for j in listed} == {j["id"] for j in load_jobs() if j["type"] == "internship"}
+    for a, b in zip(listed, listed[1:]):
+        if a["stipend"] == b["stipend"]:
+            assert a["id"] < b["id"]  # equal pay stays in file order
+
+
+def test_list_sort_company_is_alphabetical(run, no_model):
+    companies = [j["company"].lower() for j in json.loads(run("list", "--sort", "company", "--json"))]
+    assert companies == sorted(companies)
+
+
+def test_list_sort_rejects_an_unknown_order(run, no_model):
+    with pytest.raises(SystemExit):
+        run("list", "--sort", "title")

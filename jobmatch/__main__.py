@@ -148,10 +148,14 @@ def preferences_from(args, jobs):
 
 
 def list_jobs(args):
-    """Print every posting that fits the filters, in file order. Needs no embedding model."""
+    """Print every posting that fits the filters, in file order unless --sort says otherwise. Needs no embedding model."""
     jobs = load_jobs()
     prefs = preferences_from(args, jobs)
     fitting = [job for job in jobs if prefs.allows(job)]
+    if args.sort == "stipend":
+        fitting.sort(key=lambda job: -job["stipend"])  # highest pay first; equal pay stays in file order
+    elif args.sort == "company":
+        fitting.sort(key=lambda job: job["company"].lower())
     if args.json:
         print_json(fitting)
         return
@@ -195,6 +199,8 @@ def main(argv=None):
 
     p = sub.add_parser("list", help="list the postings that fit the filters, without ranking them")
     add_filter_options(p)
+    p.add_argument("--sort", choices=["id", "stipend", "company"], default="id",
+                   help="order of the list: by id (default), highest stipend first, or company name")
     p.add_argument("--json", action="store_true", help="print the postings as a JSON list")
 
     p = sub.add_parser("show", help="print one posting in full")
