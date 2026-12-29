@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .hybrid import HybridSearch
-from .match import Preferences
+from .match import Preferences, explain, match
 
 
 class ApiError(Exception):
@@ -89,6 +89,35 @@ def preferences_from_params(params):
     )
 
 
+MATCH_FIELDS = ("resume", "k", "location", "remote_only", "type", "min_stipend", "skills")
+
+
+def field(body, name, kind, default=None):
+    """A field of a JSON body, checked to be of the given type. bool is not accepted where int is asked for."""
+    if name not in body or body[name] is None:
+        return default
+    value = body[name]
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        names = {str: "a string", int: "a whole number", bool: "true or false", list: "a list"}
+        raise ApiError(400, f"{name!r} must be {names[kind]}.")
+    return value
+
+
+def preferences_from_body(body):
+    """The Preferences a JSON body asks for: the /jobs filters as typed JSON fields, with skills as a list."""
+    job_type = field(body, "type", str)
+    if job_type is not None and job_type not in JOB_TYPES:
+        raise ApiError(400, f"'type' must be {' or '.join(JOB_TYPES)}, not {job_type!r}.")
+    min_stipend = field(body, "min_stipend", int, 0)
+    if min_stipend < 0:
+        raise ApiError(400, f"'min_stipend' must be 0 or more, not {min_stipend}.")
+    skills = field(body, "skills", list, [])
+    if not all(isinstance(skill, str) for skill in skills):
+        raise ApiError(400, "'skills' must be a list of strings.")
+    return Preferences(field(body, "location", str), field(body, "remote_only", bool, False),
+                       job_type, min_stipend, tuple(skills))
+
+
 class JobAPI:
     """Answers requests from an index and an embedder. Knows nothing about sockets, so it is easy to test."""
 
@@ -139,6 +168,27 @@ class JobAPI:
             "results": [{"score": round(score, 4), "job": job} for job, score in results],
         }
 
+    def match(self, body):
+        """POST /match with {"resume": "...text..."}: the jobs ranked for that resume, each with its "why".
+
+        Optional fields: k, and the filters location, remote_only, type, min_stipend, skills.
+        """
+        check_names(body, MATCH_FIELDS)
+        resume = field(body, "resume", str, "")
+        if not resume.strip():
+            raise ApiError(400, "Give the resume text as the string field 'resume'.")
+        k = field(body, "k", int, 5)
+        if not 1 <= k <= MAX_K:
+            raise ApiError(400, f"'k' must be from 1 to {MAX_K}, not {k}.")
+        results = match(resume, self.index, self.embedder, preferences_from_body(body), k=k)
+        return 200, {"count": len(results), "results": [{**r, "why": explain(r)} for r in results]}
+
+    def post(self, path, body):
+        """The (status, payload) for a POST whose JSON body is the dict `body`."""
+        if path == "/match":
+            return self.match(body)
+        raise ApiError(404, f"There is nothing at {path}.")
+
     def get(self, path, params):
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
         if path == "/health":
@@ -169,6 +219,27 @@ def make_handler(api):
             except ApiError as e:
                 status, payload = e.status, {"error": e.message}
             self.send_json(status, payload)
+
+        def do_POST(self):
+            try:
+                status, payload = api.post(unquote(urlsplit(self.path).path).rstrip("/") or "/", self.read_json())
+            except ApiError as e:
+                status, payload = e.status, {"error": e.message}
+            self.send_json(status, payload)
+
+        def read_json(self):
+            """The request body as a dict, or an ApiError that says why it is not one."""
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                raise ApiError(411, "Send a Content-Length header with the body.") from None
+            try:
+                body = json.loads(self.rfile.read(max(length, 0)).decode("utf-8"))
+            except ValueError:  # covers bad UTF-8 and bad JSON
+                raise ApiError(400, "The body must be JSON in UTF-8.") from None
+            if not isinstance(body, dict):
+                raise ApiError(400, "The body must be a JSON object, such as {\"resume\": \"...\"}.")
+            return body
 
         def send_json(self, status, payload):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

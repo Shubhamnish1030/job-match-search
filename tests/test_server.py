@@ -11,6 +11,7 @@ from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
 from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
+from jobmatch.match import Preferences, explain, match
 from jobmatch.server import ApiError, JobAPI, make_server
 
 
@@ -32,6 +33,12 @@ def base_url(api):
     server.shutdown()
     server.server_close()
     thread.join(timeout=5)
+
+
+def post(url, payload):
+    """POST a JSON-serialisable payload (or raw bytes) and return what fetch returns."""
+    data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+    return fetch(url, data=data, method="POST")
 
 
 def fetch(url, data=None, method=None):
@@ -198,3 +205,51 @@ def test_search_mode_hybrid_and_rrf_match_hybrid_search(api, base_url, mode, fus
     unfiltered = fetch(base_url + "/search?q=" + quote(query) + f"&k=4&mode={mode}")[1]
     assert [(r["job"]["id"], r["score"]) for r in unfiltered["results"]] == [
         (job["id"], round(score, 4)) for job, score in expected]
+
+
+RESUME = "Built an LLM agent in Python with tool calling. Comfortable with SQL, Docker and Postgres."
+
+
+def test_match_ranks_jobs_for_a_resume_and_says_why(api, base_url):
+    status, body, _ = post(base_url + "/match", {"resume": RESUME, "k": 3})
+    expected = match(RESUME, api.index, api.embedder, k=3)
+    assert status == 200 and body["count"] == 3
+    assert [r["job"]["id"] for r in body["results"]] == [r["job"]["id"] for r in expected]
+    top = body["results"][0]
+    assert set(top) == {"job", "score", "similarity", "matched_skills", "missing_skills", "why"}
+    assert top["why"] == explain(expected[0])
+
+
+def test_match_takes_the_filters_as_json_fields(api, base_url):
+    payload = {"resume": RESUME, "k": 50, "type": "internship", "remote_only": True,
+               "min_stipend": 30000, "location": "Pune", "skills": ["python", "llm"]}
+    body = post(base_url + "/match", payload)[1]
+    prefs = Preferences("Pune", True, "internship", 30000, ("python", "llm"))
+    expected = match(RESUME, api.index, api.embedder, prefs, k=50)
+    assert expected and [r["job"]["id"] for r in body["results"]] == [r["job"]["id"] for r in expected]
+
+
+@pytest.mark.parametrize("payload, message", [
+    ({}, "Give the resume text as the string field 'resume'."),
+    ({"resume": "   "}, "Give the resume text as the string field 'resume'."),
+    ({"resume": 5}, "'resume' must be a string."),
+    ({"resume": "x", "k": 0}, "'k' must be from 1 to 50, not 0."),
+    ({"resume": "x", "k": "3"}, "'k' must be a whole number."),
+    ({"resume": "x", "k": True}, "'k' must be a whole number."),
+    ({"resume": "x", "remote_only": "yes"}, "'remote_only' must be true or false."),
+    ({"resume": "x", "type": "gig"}, "'type' must be internship or full-time, not 'gig'."),
+    ({"resume": "x", "min_stipend": -1}, "'min_stipend' must be 0 or more, not -1."),
+    ({"resume": "x", "skills": "python"}, "'skills' must be a list."),
+    ({"resume": "x", "skills": ["python", 3]}, "'skills' must be a list of strings."),
+    ({"resume": "x", "top": 3}, "Unknown parameter: top. Allowed here: resume, k, location, remote_only, "
+                                "type, min_stipend, skills."),
+    ([1, 2], 'The body must be a JSON object, such as {"resume": "..."}.'),
+    (b"{not json", "The body must be JSON in UTF-8."),
+    (b"\xff\xfe", "The body must be JSON in UTF-8."),
+])
+def test_a_bad_match_request_is_a_400_that_says_what_is_wrong(base_url, payload, message):
+    assert post(base_url + "/match", payload)[:2] == (400, {"error": message})
+
+
+def test_a_post_to_an_unknown_path_is_a_404(base_url):
+    assert post(base_url + "/nope", {})[:2] == (404, {"error": "There is nothing at /nope."})
