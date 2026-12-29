@@ -21,6 +21,7 @@ class ApiError(Exception):
 
 MAX_K = 50            # the most results one request may ask for
 MAX_QUERY_CHARS = 1000
+MAX_BODY_BYTES = 200_000  # a resume as text is a few thousand bytes; this leaves room and still bounds memory
 SEARCH_MODES = ("semantic", "hybrid", "rrf")
 FILTER_PARAMS = ("location", "remote_only", "type", "min_stipend", "skill")
 JOB_TYPES = ("internship", "full-time")
@@ -233,8 +234,14 @@ def make_handler(api):
                 length = int(self.headers.get("Content-Length", ""))
             except ValueError:
                 raise ApiError(411, "Send a Content-Length header with the body.") from None
+            if length < 0:
+                raise ApiError(400, "Content-Length cannot be negative.")
+            if length > MAX_BODY_BYTES:
+                # answered without reading the body, so the size of a request never decides how much memory is used
+                self.close_connection = True
+                raise ApiError(413, f"The body is {length} bytes; the limit is {MAX_BODY_BYTES}.")
             try:
-                body = json.loads(self.rfile.read(max(length, 0)).decode("utf-8"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
             except ValueError:  # covers bad UTF-8 and bad JSON
                 raise ApiError(400, "The body must be JSON in UTF-8.") from None
             if not isinstance(body, dict):

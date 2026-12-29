@@ -1,5 +1,6 @@
 """API tests. Each one starts the server on a free port of 127.0.0.1 and shuts it down again."""
 import json
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -12,7 +13,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
 from jobmatch.match import Preferences, explain, match
-from jobmatch.server import ApiError, JobAPI, make_server
+from jobmatch.server import MAX_BODY_BYTES, ApiError, JobAPI, make_server
 
 
 @pytest.fixture(scope="module")
@@ -253,3 +254,39 @@ def test_a_bad_match_request_is_a_400_that_says_what_is_wrong(base_url, payload,
 
 def test_a_post_to_an_unknown_path_is_a_404(base_url):
     assert post(base_url + "/nope", {})[:2] == (404, {"error": "There is nothing at /nope."})
+
+
+def raw_request(base_url, head):
+    """Send request lines exactly as given (no body) and return (status, parsed JSON body)."""
+    host, port = base_url.removeprefix("http://").split(":")
+    with socket.create_connection((host, int(port)), timeout=5) as conn:
+        conn.sendall(head.encode("ascii") + b"\r\n\r\n")
+        reply = b""
+        while chunk := conn.recv(65536):
+            reply += chunk
+    headers, _, body = reply.partition(b"\r\n\r\n")
+    return int(headers.split()[1]), json.loads(body)
+
+
+def test_a_body_over_the_limit_is_refused_with_413_before_it_is_read(base_url):
+    too_long = MAX_BODY_BYTES + 1
+    status, body = raw_request(base_url, f"POST /match HTTP/1.1\r\nHost: x\r\nContent-Length: {too_long}")
+    assert status == 413 and body == {"error": f"The body is {too_long} bytes; the limit is {MAX_BODY_BYTES}."}
+
+
+def test_a_body_at_the_limit_is_read(base_url):
+    resume = "python " * 20000
+    payload = json.dumps({"resume": resume}).encode("utf-8")
+    payload += b" " * (MAX_BODY_BYTES - len(payload))  # JSON allows trailing spaces
+    assert len(payload) == MAX_BODY_BYTES
+    assert post(base_url + "/match", payload)[0] == 200
+
+
+def test_a_post_without_content_length_is_a_411(base_url):
+    status, body = raw_request(base_url, "POST /match HTTP/1.1\r\nHost: x")
+    assert status == 411 and body == {"error": "Send a Content-Length header with the body."}
+
+
+def test_a_negative_content_length_is_a_400(base_url):
+    status, body = raw_request(base_url, "POST /match HTTP/1.1\r\nHost: x\r\nContent-Length: -5")
+    assert status == 400 and body == {"error": "Content-Length cannot be negative."}
