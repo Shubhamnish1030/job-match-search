@@ -1,4 +1,4 @@
-"""Command line: python -m jobmatch {index,search,match,gaps,similar,list,skills,show,profile}"""
+"""Command line: python -m jobmatch {index,search,match,gaps,similar,list,skills,show,profile,serve}"""
 import argparse
 import difflib
 import json
@@ -15,6 +15,7 @@ from .index import JobIndex
 from .match import Preferences, canonical_city, canonical_skill, explain, match, skill_gaps
 from .profile import known_skills, parse_profile, profile_query
 from .resume import read_resume
+from .server import JobAPI, make_server
 
 INDEX_PATH = Path("jobs_index.npz")
 
@@ -217,6 +218,36 @@ def list_skills(args):
         print(f"  {n:>3}  {skill}")
 
 
+def port_number(text):
+    """argparse type for --port: 0 (any free port) to 65535."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 65535:
+        raise argparse.ArgumentTypeError(f"must be a port number from 0 to 65535 (got {text!r})")
+    return value
+
+
+def serve(index, embedder, host, port):
+    """Run the JSON API until Ctrl+C."""
+    try:
+        server = make_server(JobAPI(index, embedder), host, port)
+    except OSError as e:  # the port is taken, or the host is not an address of this machine
+        sys.exit(f"Could not start the server on {host}:{port}: {e}")
+    bound_host, bound_port = server.server_address[:2]
+    if bound_host not in ("127.0.0.1", "::1", "localhost"):
+        print(f"Note: listening on {bound_host}, so other machines on the network can reach this server. "
+              "It has no login.", file=sys.stderr)
+    print(f"Serving {len(index.jobs)} jobs on http://{bound_host}:{bound_port}  (Ctrl+C to stop)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        server.server_close()
+
+
 def add_result_options(p):
     """The filters and output options shared by `search`, `match` and `gaps`."""
     p.add_argument("-k", type=positive_int, default=5, help="how many results to show (default 5)")
@@ -275,6 +306,10 @@ def main(argv=None):
     p.add_argument("resume", help="path to a resume: plain text or a PDF")
     p.add_argument("--json", action="store_true", help="print the profile as JSON")
 
+    p = sub.add_parser("serve", help="run a JSON API over the postings (GET / lists the endpoints)")
+    p.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1: this machine only)")
+    p.add_argument("--port", type=port_number, default=8000, help="port to listen on (default 8000; 0 picks a free one)")
+
     args = parser.parse_args(argv)
     if args.command == "show":
         show_job(args.job_id, args.json)
@@ -304,6 +339,9 @@ def main(argv=None):
         return
 
     index = get_index(embedder)
+    if args.command == "serve":
+        serve(index, embedder, args.host, args.port)
+        return
     prefs = preferences_from(args, index.jobs)
 
     if args.command in ("search", "similar"):

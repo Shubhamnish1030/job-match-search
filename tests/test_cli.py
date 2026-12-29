@@ -1,5 +1,8 @@
 """Command-line tests. The real model is swapped for the fake embedder, so they run offline."""
 import json
+import socket
+import threading
+import urllib.request
 
 import pytest
 
@@ -502,3 +505,67 @@ def test_diversity_must_be_from_zero_to_one(run, capsys, bad):
     with pytest.raises(SystemExit):
         run("search", "python", "--diversity", bad)
     assert "must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.fixture
+def served(offline_cli, monkeypatch):
+    """Capture the server the serve command makes, so a test can reach it and stop it."""
+    made = []
+    real_make_server = cli.make_server
+
+    def make_and_keep(*args):
+        made.append(real_make_server(*args))
+        return made[-1]
+
+    monkeypatch.setattr(cli, "make_server", make_and_keep)
+    yield made
+    for server in made:
+        server.server_close()
+
+
+def test_serve_answers_requests_until_it_is_stopped(served, capsys):
+    thread = threading.Thread(target=cli.main, args=(["serve", "--port", "0"],), daemon=True)
+    thread.start()
+    for _ in range(500):  # wait for the index to be built and the server to exist
+        if served:
+            break
+        thread.join(timeout=0.01)
+    server = served[0]
+    host, port = server.server_address
+    try:
+        assert host == "127.0.0.1"  # the default: this machine only
+        with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=5) as response:
+            assert json.loads(response.read()) == {"status": "ok", "jobs": len(load_jobs())}
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert f"Serving {len(load_jobs())} jobs on http://127.0.0.1:{port}" in capsys.readouterr().out
+
+
+def test_serve_stops_cleanly_on_ctrl_c(served, monkeypatch, capsys):
+    def interrupted(self, poll_interval=0.5):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("jobmatch.server.ThreadingHTTPServer.serve_forever", interrupted)
+    cli.main(["serve", "--port", "0"])
+    out = capsys.readouterr().out
+    assert out.startswith("Serving ") and out.endswith("Stopped.\n")
+    assert served[0].socket.fileno() == -1  # the listening socket was closed
+
+
+def test_serve_exits_with_a_message_when_the_port_is_taken(offline_cli):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main(["serve", "--port", str(port)])
+    assert str(exit_info.value.code).startswith(f"Could not start the server on 127.0.0.1:{port}:")
+
+
+@pytest.mark.parametrize("bad", ["-1", "70000", "http"])
+def test_serve_port_must_be_a_port_number(run, capsys, bad):
+    with pytest.raises(SystemExit):
+        run("serve", "--port", bad)
+    assert "must be a port number from 0 to 65535" in capsys.readouterr().err
