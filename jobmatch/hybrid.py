@@ -6,6 +6,7 @@ from .index import top_k
 from .keyword import BM25
 
 SEMANTIC_SHARE = 0.8  # the rest of the score comes from keywords
+RRF_K = 60  # the usual constant: larger values flatten the gap between neighbouring ranks
 
 
 def scale_to_unit(scores):
@@ -22,6 +23,38 @@ def scale_to_unit(scores):
     if high == low:
         return np.zeros_like(scores)
     return (scores - low) / (high - low)
+
+
+def ranks_from_scores(scores, positive_only=False):
+    """The 1-based rank of each item, 1 for the highest score; equal scores rank in the order given.
+
+    With `positive_only`, an item whose score is not above zero gets None in
+    place of a rank. BM25 gives 0 to a job that shares no word with the query,
+    and such a job should count as not found, not as ranked last.
+    """
+    scores = np.asarray(scores, dtype=np.float32)
+    ranks = [None] * len(scores)
+    for rank, i in enumerate(np.argsort(-scores, kind="stable"), start=1):
+        if positive_only and scores[i] <= 0:
+            break  # sorted best first, so everything from here on is unranked too
+        ranks[int(i)] = rank
+    return ranks
+
+
+def reciprocal_rank_fusion(rank_lists, k=RRF_K):
+    """Fuse several rankings of the same items into one score per item, from 0 to 1.
+
+    Each ranking gives an item 1 / (k + rank), or nothing where its rank is None,
+    and the shares are added. Only the order in each ranking is used, so the
+    rankings need no common scale. The sum is divided by its largest possible
+    value: 1.0 means first in every ranking.
+    """
+    if not rank_lists:
+        return np.zeros(0, dtype=np.float32)
+    fused = np.zeros(len(rank_lists[0]), dtype=np.float32)
+    for ranks in rank_lists:
+        fused += np.array([0.0 if rank is None else 1.0 / (k + rank) for rank in ranks], dtype=np.float32)
+    return fused * (k + 1) / len(rank_lists)
 
 
 class HybridSearch:

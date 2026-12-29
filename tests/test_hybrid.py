@@ -4,7 +4,7 @@ import pytest
 
 from fakes import FakeEmbedder
 from jobmatch.data import job_text, load_jobs
-from jobmatch.hybrid import HybridSearch, scale_to_unit
+from jobmatch.hybrid import RRF_K, ranks_from_scores, reciprocal_rank_fusion, HybridSearch, scale_to_unit
 from jobmatch.index import JobIndex
 
 DOCS = [
@@ -61,3 +61,37 @@ def test_search_respects_allowed_ids_and_k(small_index):
     vector = np.array([0.9, 0.5, 0.1], dtype=np.float32)
     results = HybridSearch(small_index).search("python", vector, k=1, allowed={"B", "C"})
     assert [job["id"] for job, _ in results] == ["B"]
+
+
+def test_ranks_from_scores_gives_one_to_the_best_and_keeps_ties_in_order():
+    assert ranks_from_scores([0.2, 0.9, 0.5]) == [3, 1, 2]
+    assert ranks_from_scores([0.5, 0.5, 0.9]) == [2, 3, 1]
+    assert ranks_from_scores([]) == []
+
+
+def test_ranks_from_scores_can_leave_zero_scores_unranked():
+    assert ranks_from_scores([0.0, 2.0, 0.0, 1.0], positive_only=True) == [None, 1, None, 2]
+    assert ranks_from_scores([0.0, 2.0, 0.0, 1.0]) == [3, 1, 4, 2]
+
+
+def test_rrf_adds_one_over_k_plus_rank_and_scales_first_everywhere_to_one():
+    fused = reciprocal_rank_fusion([[1, 2, 3], [1, 3, 2]])
+    assert fused[0] == pytest.approx(1.0)  # first in both rankings
+    expected = (1 / (RRF_K + 2) + 1 / (RRF_K + 3)) * (RRF_K + 1) / 2
+    assert fused[1] == pytest.approx(expected) and fused[2] == pytest.approx(expected)
+
+
+def test_rrf_with_the_usual_k_rewards_agreement_over_one_first_place():
+    # item 0: first and fourth; item 1: second in both
+    rankings = [[1, 2, 3, 4], [4, 2, 3, 1]]
+    fused = reciprocal_rank_fusion(rankings)
+    assert fused[1] > fused[0]
+    sharp = reciprocal_rank_fusion(rankings, k=1)  # a small k makes a first place count for much more
+    assert sharp[0] > sharp[1]
+
+
+def test_rrf_gives_nothing_for_a_ranking_the_item_is_not_in():
+    fused = reciprocal_rank_fusion([[1, 2], [None, 1]])
+    assert fused[0] == pytest.approx(0.5)  # first in one ranking, absent from the other
+    assert fused[1] > fused[0]
+    assert reciprocal_rank_fusion([]).size == 0
