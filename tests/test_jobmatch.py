@@ -150,6 +150,23 @@ def test_js_and_ts_count_as_javascript_and_typescript():
     assert not mentions_skill("ran the tests", "typescript")
 
 
+@pytest.mark.parametrize("text, skill", [
+    ("Trained natural language processing models", "nlp"),
+    ("Built a retrieval-augmented generation chatbot", "rag"),
+    ("Fine-tuned large language models", "llm"),
+    ("Speech-to-text for call recordings", "asr"),
+    ("Deployed on Amazon Web Services", "aws"),
+    ("Set up continuous integration", "ci/cd"),
+    ("Firmware in CPP", "c++"),
+    ("Unity scripts in C Sharp", "c#"),
+    ("Ran AB testing on the checkout page", "a/b testing"),
+    ("PowerBI reports", "power bi"),
+])
+def test_a_skill_written_out_in_full_or_run_together_still_counts(text, skill):
+    assert mentions_skill(text, skill)
+    assert not has_skill(text, skill)  # found through ALIASES, not by the posting's spelling
+
+
 def test_skill_overlap_splits_matched_and_missing():
     job = {"skills": ["python", "docker", "spark"]}
     matched, missing = skill_overlap("Python services in Docker", job)

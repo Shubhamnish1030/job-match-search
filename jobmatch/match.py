@@ -12,10 +12,20 @@ ALIASES = {
     "go": ["golang"],
     "node.js": ["nodejs"],
     "rest apis": ["rest api"],
-    "llm": ["llms"],
     "javascript": ["js"],
     "typescript": ["ts"],
     "react": ["reactjs"],
+    "c++": ["cpp"],
+    "c#": ["csharp", "c sharp"],
+    "ci/cd": ["cicd", "ci cd", "continuous integration"],
+    "a/b testing": ["ab testing", "a/b tests", "split testing"],
+    "power bi": ["powerbi"],
+    "spring boot": ["springboot"],
+    "nlp": ["natural language processing"],
+    "rag": ["retrieval augmented generation", "retrieval-augmented generation"],
+    "asr": ["speech recognition", "speech to text", "speech-to-text"],
+    "aws": ["amazon web services"],
+    "llm": ["llms", "large language model", "large language models"],
 }
 
 
