@@ -151,7 +151,10 @@ def test_json_option_prints_the_same_numbers_as_the_table(run_main):
     rows = json.loads(run_main("--json"))
     assert len(rows) == len(table_rows) == 12
     assert set(rows[0]) == {"queries", "n", "method", "recall@1", "recall@3", "recall@5", "mrr", "ndcg@5"}
-    assert rows[0]["queries"] == "keyword-style queries" and rows[0]["n"] == 8
+    shipped = json.loads(run_eval.DEFAULT_QUERIES.read_text(encoding="utf-8"))
+    assert rows[0]["queries"] == "keyword-style queries"
+    assert rows[0]["n"] == sum(q["style"] == "keyword" for q in shipped)
+    assert rows[-1]["queries"] == "all queries" and rows[-1]["n"] == len(shipped)
     assert [row["method"] for row in rows[:4]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
     for row, cells in zip(rows, table_rows):
         printed = [float(cell) for cell in cells[-5:]]  # R@1, R@3, R@5, MRR and nDCG@5 as the table shows them

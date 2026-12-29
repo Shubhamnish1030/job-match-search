@@ -4,7 +4,7 @@ Semantic job search and resume-to-job matching, small enough to read in one sitt
 
 - **Search by meaning.** "help people find the right role for them" finds the *Talent Matching Engineer* posting even though they share no keywords.
 - **Match a resume.** Ranks jobs for a candidate, respects their preferences (city, remote, internship or full-time, minimum pay) and says **why** each job was suggested.
-- **Measured.** An eval compares it with keyword search (BM25) on 36 labelled queries.
+- **Measured.** An eval compares it with keyword search (BM25) on 40 labelled queries.
 
 Runs locally on CPU with an open embedding model. No API key.
 
@@ -38,22 +38,22 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 ## Eval: semantic vs keyword vs hybrid search
 
-`python evals/run_eval.py` runs 36 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
+`python evals/run_eval.py` runs 40 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
 
 | Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR | nDCG@5 |
 |---|---|---|---|---|---|---|---|
-| Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 |
+| Keyword-style ("kubernetes devops") | 12 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
 | | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
 | | | Hybrid (RRF) | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
 | Paraphrased ("keep servers up and get paged when they break") | 28 | BM25 | 0.18 | 0.36 | 0.39 | 0.29 | 0.29 |
 | | | Semantic | 0.68 | 0.89 | 1.00 | 0.81 | 0.85 |
 | | | Hybrid | 0.61 | 1.00 | 1.00 | 0.77 | 0.82 |
 | | | Hybrid (RRF) | 0.36 | 0.61 | 0.71 | 0.51 | 0.53 |
-| All | 36 | BM25 | 0.36 | 0.50 | 0.53 | 0.44 | 0.45 |
-| | | Semantic | 0.75 | 0.92 | 1.00 | 0.85 | 0.88 |
-| | | Hybrid | 0.69 | 1.00 | 1.00 | 0.82 | 0.86 |
-| | | Hybrid (RRF) | 0.50 | 0.69 | 0.78 | 0.62 | 0.63 |
+| All | 40 | BM25 | 0.42 | 0.55 | 0.57 | 0.50 | 0.50 |
+| | | Semantic | 0.78 | 0.93 | 1.00 | 0.87 | 0.89 |
+| | | Hybrid | 0.72 | 1.00 | 1.00 | 0.84 | 0.87 |
+| | | Hybrid (RRF) | 0.55 | 0.72 | 0.80 | 0.66 | 0.67 |
 
 *recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. *nDCG@5*: how close the top 5 is to the ideal order, where every relevant job comes first; it is the only column that rewards finding the second and third relevant job of a query that has several. A job that shares no word with the query counts as not found by BM25.
 
@@ -66,12 +66,12 @@ All four put a relevant job first when the query uses the posting's own words. T
 `python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 18 queries and the RRF list 11; these are the other two:
 
 ```
-semantic: 3 of 36 queries have no relevant job in the top 3
+semantic: 3 of 40 queries have no relevant job in the top 3
      rank 5  check that an AI model gives correct answers
      rank 4  reply to users who write in when the product stops working
      rank 5  translate a programming language into instructions a processor runs
 
-hybrid: 0 of 36 queries have no relevant job in the top 3
+hybrid: 0 of 40 queries have no relevant job in the top 3
 ```
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.

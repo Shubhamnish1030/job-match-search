@@ -34,5 +34,9 @@
   {"query": "get machines to drive themselves around a building", "style": "paraphrase", "relevant": ["J45"]},
   {"query": "estimate future sales from past numbers", "style": "paraphrase", "relevant": ["J46"]},
   {"query": "follow the law on what we may store about our users", "style": "paraphrase", "relevant": ["J47"]},
-  {"query": "software for goggles that put you inside a simulated world", "style": "paraphrase", "relevant": ["J48"]}
+  {"query": "software for goggles that put you inside a simulated world", "style": "paraphrase", "relevant": ["J48"]},
+  {"query": "llvm compilers c++", "style": "keyword", "relevant": ["J44"]},
+  {"query": "unity c# shaders", "style": "keyword", "relevant": ["J28", "J48"]},
+  {"query": "ros robotics control systems", "style": "keyword", "relevant": ["J45"]},
+  {"query": "forecasting time series models", "style": "keyword", "relevant": ["J46"]}
 ]
