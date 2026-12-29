@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .diversify import diversity_pool, mmr
 from .hybrid import HybridSearch
 from .match import Preferences, explain, match
-from .profile import parse_profile
+from .profile import parse_profile, profile_query
 
 
 class ApiError(Exception):
@@ -102,7 +102,7 @@ def preferences_from_params(params):
     )
 
 
-MATCH_FIELDS = ("resume", "k", "location", "remote_only", "type", "min_stipend", "skills")
+MATCH_FIELDS = ("resume", "k", "from_profile", "location", "remote_only", "type", "min_stipend", "skills")
 
 
 def field(body, name, kind, default=None):
@@ -140,7 +140,8 @@ ENDPOINTS = {
     "GET /jobs/<id>/similar": "postings most like one; takes k, diversity and the filters",
     "GET /search": "postings closest in meaning to q; takes k, mode (semantic, hybrid, rrf), min_score, "
                    "diversity (0 to 1) and the filters",
-    "POST /match": "jobs ranked for a resume: JSON body with resume, and optionally k and the filters (skills as a list)",
+    "POST /match": "jobs ranked for a resume: JSON body with resume, and optionally k, from_profile and the filters "
+                   "(skills as a list)",
     "POST /profile": "skills, years of experience and interests read from a resume: JSON body with resume",
 }
 
@@ -220,6 +221,8 @@ class JobAPI:
         """POST /match with {"resume": "...text..."}: the jobs ranked for that resume, each with its "why".
 
         Optional fields: k, and the filters location, remote_only, type, min_stipend, skills.
+        With "from_profile": true, jobs are compared with the interests and skills read
+        from the resume instead of its whole text, as `match --from-profile` does.
         """
         check_names(body, MATCH_FIELDS)
         resume = field(body, "resume", str, "")
@@ -228,8 +231,15 @@ class JobAPI:
         k = field(body, "k", int, 5)
         if not 1 <= k <= MAX_K:
             raise ApiError(400, f"'k' must be from 1 to {MAX_K}, not {k}.")
-        results = match(resume, self.index, self.embedder, preferences_from_body(body), k=k)
-        return 200, {"count": len(results), "results": [{**r, "why": explain(r)} for r in results]}
+        payload = {}
+        query_text = None
+        if field(body, "from_profile", bool, False):
+            query_text = profile_query(parse_profile(resume, self.index.jobs))
+            if not query_text:
+                payload["note"] = "No interests or known skills were found in the resume, so its whole text was used."
+        results = match(resume, self.index, self.embedder, preferences_from_body(body), k=k, query_text=query_text)
+        payload.update(count=len(results), results=[{**r, "why": explain(r)} for r in results])
+        return 200, payload
 
     def profile(self, body):
         """POST /profile with {"resume": "...text..."}: the skills, years of experience and interests read from it."""

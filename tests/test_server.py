@@ -14,6 +14,7 @@ from jobmatch.diversify import diversity_pool, mmr
 from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
 from jobmatch.match import Preferences, explain, match
+from jobmatch.profile import parse_profile, profile_query
 from jobmatch.server import ENDPOINTS, MAX_BODY_BYTES, ApiError, JobAPI, make_server
 
 
@@ -241,11 +242,12 @@ def test_match_takes_the_filters_as_json_fields(api, base_url):
     ({"resume": "x", "k": "3"}, "'k' must be a whole number."),
     ({"resume": "x", "k": True}, "'k' must be a whole number."),
     ({"resume": "x", "remote_only": "yes"}, "'remote_only' must be true or false."),
+    ({"resume": "x", "from_profile": "yes"}, "'from_profile' must be true or false."),
     ({"resume": "x", "type": "gig"}, "'type' must be internship or full-time, not 'gig'."),
     ({"resume": "x", "min_stipend": -1}, "'min_stipend' must be 0 or more, not -1."),
     ({"resume": "x", "skills": "python"}, "'skills' must be a list."),
     ({"resume": "x", "skills": ["python", 3]}, "'skills' must be a list of strings."),
-    ({"resume": "x", "top": 3}, "Unknown parameter: top. Allowed here: resume, k, location, remote_only, "
+    ({"resume": "x", "top": 3}, "Unknown parameter: top. Allowed here: resume, k, from_profile, location, remote_only, "
                                 "type, min_stipend, skills."),
     ([1, 2], 'The body must be a JSON object, such as {"resume": "..."}.'),
     (b"{not json", "The body must be JSON in UTF-8."),
@@ -405,3 +407,27 @@ def test_similar_diversity_changes_the_list_but_never_returns_the_job_itself(bas
     assert diverse["count"] == 5 and diverse["results"][0] == plain["results"][0]
     assert diverse["results"] != plain["results"]
     assert "J05" not in [r["job"]["id"] for r in diverse["results"]]
+
+
+FARM_RESUME = ("I spent a summer on a farm with zebra, sheep, goats and cattle, feeding animals at dawn.\n"
+               "Interested in kubernetes controllers. I write Go.\n")
+
+
+def test_match_from_profile_compares_with_the_interests_and_skills_only(api, base_url):
+    query_text = profile_query(parse_profile(FARM_RESUME, api.index.jobs))
+    expected = match(FARM_RESUME, api.index, api.embedder, k=3, query_text=query_text)
+    body = post(base_url + "/match", {"resume": FARM_RESUME, "k": 3, "from_profile": True})[1]
+    whole = post(base_url + "/match", {"resume": FARM_RESUME, "k": 3, "from_profile": False})[1]
+    assert set(body) == {"count", "results"}
+    assert [(r["job"]["id"], r["similarity"]) for r in body["results"]] == [
+        (r["job"]["id"], r["similarity"]) for r in expected]
+    assert body["results"][0]["similarity"] > whole["results"][0]["similarity"]  # the farm sentence is left out
+    assert whole == post(base_url + "/match", {"resume": FARM_RESUME, "k": 3})[1]  # false is the default
+
+
+def test_match_from_profile_says_so_when_it_falls_back_to_the_whole_text(base_url):
+    resume = "I build services and write tests."
+    body = post(base_url + "/match", {"resume": resume, "from_profile": True})[1]
+    plain = post(base_url + "/match", {"resume": resume})[1]
+    assert body.pop("note") == "No interests or known skills were found in the resume, so its whole text was used."
+    assert body == plain and "note" not in plain
