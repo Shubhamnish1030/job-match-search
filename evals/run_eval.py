@@ -6,6 +6,8 @@ position (reciprocal rank fusion) and has no weight to tune.
 Metrics:
   recall@k - share of queries where a relevant job is in the top k (k = 1, 3, 5)
   MRR      - mean of 1/rank of the first relevant job (1.0 = always ranked first)
+  nDCG@5   - how close the top 5 is to the ideal order; unlike the two above it
+             rewards finding every relevant job, not only the first one
 
 The first 8 queries reuse words from the postings; the rest are paraphrases
 that describe the job without its keywords.
@@ -15,6 +17,7 @@ or --json to get the numbers as JSON instead of a table.
 """
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -29,6 +32,7 @@ from jobmatch.keyword import BM25  # noqa: E402
 
 N_KEYWORD_QUERIES = 8
 CUTOFFS = (1, 3, 5)
+NDCG_CUTOFF = 5
 MISS_CUTOFF = 3  # --misses lists queries with no relevant job in the top 3
 
 
@@ -51,6 +55,26 @@ def metrics(rankings, queries, cutoffs=CUTOFFS):
     recall = {k: sum(1 for r in ranks if r and r <= k) / n for k in cutoffs}
     mrr = sum(1 / r for r in ranks if r) / n
     return recall, mrr
+
+
+def ndcg_at_k(ranked_ids, relevant, k=NDCG_CUTOFF):
+    """Normalised discounted cumulative gain of one ranking, from 0 to 1.
+
+    A relevant job at rank r adds 1 / log2(r + 1), so one near the top counts
+    for more. The sum over the top k is divided by the best sum possible, which
+    is every relevant job (or k of them) placed first.
+    """
+    relevant = set(relevant)
+    if not relevant or k <= 0:
+        return 0.0
+    gain = sum(1 / math.log2(rank + 1) for rank, job_id in enumerate(ranked_ids[:k], start=1) if job_id in relevant)
+    ideal = sum(1 / math.log2(rank + 1) for rank in range(1, min(len(relevant), k) + 1))
+    return gain / ideal
+
+
+def mean_ndcg(rankings, queries, k=NDCG_CUTOFF):
+    """nDCG@k averaged over the queries."""
+    return sum(ndcg_at_k(ranked_ids, q["relevant"], k) for ranked_ids, q in zip(rankings, queries)) / len(queries)
 
 
 def missed_queries(rankings, queries, k=MISS_CUTOFF):
@@ -86,6 +110,7 @@ def summary(groups, methods, queries):
             for k in CUTOFFS:
                 row[f"recall@{k}"] = round(recall[k], 4)
             row["mrr"] = round(mrr, 4)
+            row[f"ndcg@{NDCG_CUTOFF}"] = round(mean_ndcg(rankings[part], qs), 4)
             out.append(row)
     return out
 
@@ -127,13 +152,15 @@ def main(argv=None):
     if args.json:
         print(json.dumps(summary(groups, methods, queries), indent=2))
         return
-    print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}")
+    print(f"{'':24}{'n':>4}  {'method':10}" + "".join(f"{'R@' + str(k):>6}" for k in CUTOFFS) + f"{'MRR':>6}{'nDCG@' + str(NDCG_CUTOFF):>8}")
     for name, part in groups:
         qs = queries[part]
         for i, (method, rankings) in enumerate(methods):
             recall, mrr = metrics(rankings[part], qs)
             label, n = (name, len(qs)) if i == 0 else ("", "")
-            print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS) + f"{mrr:>6.2f}")
+            ndcg = mean_ndcg(rankings[part], qs)
+            print(f"{label:24}{n:>4}  {method:10}" + "".join(f"{recall[k]:>6.2f}" for k in CUTOFFS)
+                  + f"{mrr:>6.2f}{ndcg:>8.2f}")
     if args.misses:
         print_misses(methods, queries)
 

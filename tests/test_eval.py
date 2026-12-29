@@ -1,6 +1,7 @@
 """Tests for the eval's metrics. They do not load the embedding model."""
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,36 @@ def test_a_perfect_ranking_scores_one_everywhere():
     assert recall == {1: 1.0, 3: 1.0, 5: 1.0} and mrr == 1.0
 
 
+def test_ndcg_is_one_for_an_ideal_order_and_zero_when_nothing_relevant_is_in_the_top_k():
+    assert run_eval.ndcg_at_k(["A", "x", "y"], ["A"]) == 1.0
+    assert run_eval.ndcg_at_k(["B", "C", "x"], ["B", "C"]) == pytest.approx(1.0)
+    assert run_eval.ndcg_at_k(["x", "y", "z"], ["A"]) == 0.0
+    assert run_eval.ndcg_at_k(["x", "y", "A"], ["A"], k=2) == 0.0  # found, but below the cutoff
+    assert run_eval.ndcg_at_k([], ["A"]) == 0.0
+
+
+def test_ndcg_discounts_a_relevant_job_by_the_log_of_its_rank():
+    assert run_eval.ndcg_at_k(["x", "A"], ["A"]) == pytest.approx(1 / math.log2(3))
+    assert run_eval.ndcg_at_k(["x", "y", "A"], ["A"]) == pytest.approx(1 / math.log2(4))
+
+
+def test_ndcg_rewards_finding_every_relevant_job_where_mrr_does_not():
+    queries = [{"relevant": ["B", "C"]}]
+    both, one = [["B", "C", "x"]], [["B", "x", "y"]]
+    assert run_eval.metrics(both, queries)[1] == run_eval.metrics(one, queries)[1] == 1.0  # MRR cannot tell them apart
+    assert run_eval.mean_ndcg(both, queries) == pytest.approx(1.0)
+    assert run_eval.mean_ndcg(one, queries) == pytest.approx(1 / (1 + 1 / math.log2(3)))
+
+
+def test_ndcg_ideal_is_capped_at_k_relevant_jobs():
+    assert run_eval.ndcg_at_k(["A", "B"], ["A", "B", "C"], k=2) == pytest.approx(1.0)
+
+
+def test_mean_ndcg_averages_over_the_queries():
+    assert run_eval.mean_ndcg(RANKINGS, QUERIES) == pytest.approx(
+        (1 + (1 / math.log2(4) + 1 / math.log2(5)) / (1 + 1 / math.log2(3)) + 0 + 1 / math.log2(6)) / 4)
+
+
 def test_ranking_from_scores_orders_by_score_and_keeps_ties_in_file_order():
     assert run_eval.ranking_from_scores(["A", "B", "C", "D"], [1.0, 3.0, 1.0, 2.0]) == ["B", "D", "A", "C"]
 
@@ -86,8 +117,8 @@ def run_main(monkeypatch, capsys):
 def test_main_prints_one_row_per_method_and_group(run_main):
     lines = run_main().splitlines()
     assert len(lines) == 1 + 3 * 4  # the header, then four methods for each of three groups
-    assert lines[0].split() == ["n", "method", "R@1", "R@3", "R@5", "MRR"]
-    assert [line.split()[-5] for line in lines[1:5]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
+    assert lines[0].split() == ["n", "method", "R@1", "R@3", "R@5", "MRR", "nDCG@5"]
+    assert [line.split()[-6] for line in lines[1:5]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
 
 
 def test_misses_option_adds_a_list_for_each_method(run_main):
@@ -106,12 +137,13 @@ def test_json_option_prints_the_same_numbers_as_the_table(run_main):
     table_rows = [line.split() for line in run_main().splitlines()[1:]]
     rows = json.loads(run_main("--json"))
     assert len(rows) == len(table_rows) == 12
-    assert set(rows[0]) == {"queries", "n", "method", "recall@1", "recall@3", "recall@5", "mrr"}
+    assert set(rows[0]) == {"queries", "n", "method", "recall@1", "recall@3", "recall@5", "mrr", "ndcg@5"}
     assert rows[0]["queries"] == "keyword-style queries" and rows[0]["n"] == 8
     assert [row["method"] for row in rows[:4]] == ["BM25", "semantic", "hybrid", "hybrid-rrf"]
     for row, cells in zip(rows, table_rows):
-        printed = [float(cell) for cell in cells[-4:]]  # R@1, R@3, R@5 and MRR as the table shows them
-        assert [row["recall@1"], row["recall@3"], row["recall@5"], row["mrr"]] == pytest.approx(printed, abs=0.005)
+        printed = [float(cell) for cell in cells[-5:]]  # R@1, R@3, R@5, MRR and nDCG@5 as the table shows them
+        numbers = [row["recall@1"], row["recall@3"], row["recall@5"], row["mrr"], row["ndcg@5"]]
+        assert numbers == pytest.approx(printed, abs=0.005)
 
 
 def test_json_and_misses_cannot_be_combined(run_main):

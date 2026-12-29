@@ -40,24 +40,24 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 `python evals/run_eval.py` runs 30 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
 
-| Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR |
-|---|---|---|---|---|---|---|
-| Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
-| | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 |
-| | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 |
-| | | Hybrid (RRF) | 1.00 | 1.00 | 1.00 | 1.00 |
-| Paraphrased ("keep servers up and get paged when they break") | 22 | BM25 | 0.23 | 0.27 | 0.45 | 0.30 |
-| | | Semantic | 0.73 | 0.95 | 1.00 | 0.85 |
-| | | Hybrid | 0.68 | 1.00 | 1.00 | 0.82 |
-| | | Hybrid (RRF) | 0.41 | 0.59 | 0.73 | 0.55 |
-| All | 30 | BM25 | 0.43 | 0.47 | 0.60 | 0.49 |
-| | | Semantic | 0.80 | 0.97 | 1.00 | 0.89 |
-| | | Hybrid | 0.77 | 1.00 | 1.00 | 0.87 |
-| | | Hybrid (RRF) | 0.57 | 0.70 | 0.80 | 0.67 |
+| Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR | nDCG@5 |
+|---|---|---|---|---|---|---|---|
+| Keyword-style ("kubernetes devops") | 8 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 |
+| | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
+| | | Hybrid (RRF) | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
+| Paraphrased ("keep servers up and get paged when they break") | 22 | BM25 | 0.23 | 0.27 | 0.45 | 0.30 | 0.32 |
+| | | Semantic | 0.73 | 0.95 | 1.00 | 0.85 | 0.88 |
+| | | Hybrid | 0.68 | 1.00 | 1.00 | 0.82 | 0.85 |
+| | | Hybrid (RRF) | 0.41 | 0.59 | 0.73 | 0.55 | 0.56 |
+| All | 30 | BM25 | 0.43 | 0.47 | 0.60 | 0.49 | 0.50 |
+| | | Semantic | 0.80 | 0.97 | 1.00 | 0.89 | 0.90 |
+| | | Hybrid | 0.77 | 1.00 | 1.00 | 0.87 | 0.89 |
+| | | Hybrid (RRF) | 0.57 | 0.70 | 0.80 | 0.67 | 0.68 |
 
-*recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. A job that shares no word with the query counts as not found by BM25.
+*recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. *nDCG@5*: how close the top 5 is to the ideal order, where every relevant job comes first; it is the only column that rewards finding the second and third relevant job of a query that has several. A job that shares no word with the query counts as not found by BM25.
 
-All four are perfect when the query uses the posting's own words. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
+All four put a relevant job first when the query uses the posting's own words. Their nDCG@5 there differs only in how high the other relevant jobs of a query land. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
 
 **Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (15 of 22 against 16). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
