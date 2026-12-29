@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from jobmatch.data import load_jobs
-from jobmatch.profile import extract_skills, known_skills, stated_years
+from jobmatch.profile import extract_skills, known_skills, split_sections, stated_years
 
 SAMPLE = (Path(__file__).resolve().parent.parent / "data" / "sample_resume.txt").read_text(encoding="utf-8")
 JOBS = [
@@ -60,3 +60,47 @@ def test_stated_years_is_none_when_no_length_of_time_is_given(text):
 
 def test_the_sample_resume_states_no_years():
     assert stated_years(SAMPLE) is None
+
+
+SECTIONED = """Asha Rao
+asha@example.com
+
+SUMMARY
+Backend developer.
+
+Work Experience:
+Backend Engineer, Northwind Labs
+Jun 2021 - Aug 2023
+
+## Education
+B.Tech, 2017 - 2021
+
+Skills
+Python, SQL
+"""
+
+
+def test_split_sections_groups_lines_under_their_headings():
+    sections = split_sections(SECTIONED)
+    assert sections == {
+        "top": ["Asha Rao", "asha@example.com"],
+        "summary": ["Backend developer."],
+        "experience": ["Backend Engineer, Northwind Labs", "Jun 2021 - Aug 2023"],
+        "education": ["B.Tech, 2017 - 2021"],
+        "skills": ["Python, SQL"],
+    }
+
+
+def test_split_sections_merges_two_headings_for_the_same_section():
+    sections = split_sections("Experience\nJob one\nEducation\nSchool\nInternships\nJob two")
+    assert sections["experience"] == ["Job one", "Job two"]
+
+
+def test_split_sections_needs_the_heading_alone_on_its_line():
+    sections = split_sections("My skills are many.\nExperience with Python.")
+    assert sections == {"top": ["My skills are many.", "Experience with Python."]}
+
+
+def test_split_sections_of_a_resume_without_headings_is_one_top_section():
+    assert list(split_sections(SAMPLE)) == ["top"]
+    assert split_sections("") == {}

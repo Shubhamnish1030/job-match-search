@@ -35,3 +35,33 @@ def stated_years(text):
     found = [float(n) for n in YEARS.findall(text)]
     found += [int(n) / 12 for n in MONTHS.findall(text)]
     return round(max(found), 1) if found else None
+
+
+# Headings a resume commonly uses, and the section name each one stands for.
+HEADINGS = {
+    "summary": "summary", "objective": "summary", "profile": "summary", "about": "summary", "about me": "summary",
+    "experience": "experience", "work experience": "experience", "professional experience": "experience",
+    "employment": "experience", "work history": "experience", "internships": "experience",
+    "education": "education", "academics": "education",
+    "skills": "skills", "technical skills": "skills",
+    "projects": "projects", "personal projects": "projects",
+}
+
+
+def split_sections(text):
+    """The resume's lines grouped under its headings, as {section name: [lines]}.
+
+    A heading is a line that holds nothing but a word from HEADINGS, in any case,
+    with or without a colon or markdown '#'. Lines before the first heading go
+    under "top". A resume with no headings is one "top" section.
+    """
+    sections = {"top": []}
+    current = "top"
+    for line in text.splitlines():
+        label = line.strip().strip("#:").strip().lower()
+        if label in HEADINGS:
+            current = HEADINGS[label]
+            sections.setdefault(current, [])
+        elif line.strip():
+            sections[current].append(line.strip())
+    return {name: lines for name, lines in sections.items() if lines or name != "top"}
