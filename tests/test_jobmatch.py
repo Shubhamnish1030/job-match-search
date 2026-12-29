@@ -134,6 +134,22 @@ def test_has_skill_does_not_mistake_c_plus_plus_or_c_sharp_for_c():
     assert has_skill("C/C++ firmware", "c") and has_skill("C/C++ firmware", "c++")
 
 
+def test_has_skill_does_not_find_a_skill_in_the_tail_of_a_dotted_name():
+    assert not has_skill("Node.js services", "js")
+    assert not has_skill("built with React.js", "js")
+    assert has_skill("Plain JS, no framework.", "js")
+    assert has_skill("Node.js services", "node.js")
+    assert has_skill("I like Go. Python too.", "python")  # a sentence end is not a dotted name
+
+
+def test_js_and_ts_count_as_javascript_and_typescript():
+    assert mentions_skill("Frontend in JS and TS", "javascript")
+    assert mentions_skill("Frontend in JS and TS", "typescript")
+    assert mentions_skill("ReactJS dashboards", "react") and mentions_skill("React.js dashboards", "react")
+    assert not mentions_skill("Node.js services", "javascript")  # node.js is its own skill
+    assert not mentions_skill("ran the tests", "typescript")
+
+
 def test_skill_overlap_splits_matched_and_missing():
     job = {"skills": ["python", "docker", "spark"]}
     matched, missing = skill_overlap("Python services in Docker", job)

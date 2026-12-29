@@ -13,6 +13,9 @@ ALIASES = {
     "node.js": ["nodejs"],
     "rest apis": ["rest api"],
     "llm": ["llms"],
+    "javascript": ["js"],
+    "typescript": ["ts"],
+    "react": ["reactjs"],
 }
 
 
@@ -45,9 +48,10 @@ class Preferences:
 def has_skill(text, skill):
     """True if the skill appears in the text as a whole word.
 
-    'go' must not match 'google', and 'c' must not match 'c++' or 'c#'.
+    'go' must not match 'google', 'c' must not match 'c++' or 'c#', and
+    'js' must not match the end of 'node.js'.
     """
-    before = r"(?<![a-z0-9])"   # no letter or digit right before the skill
+    before = r"(?<![a-z0-9])(?<![a-z0-9]\.)"   # no letter or digit right before the skill, nor "x." as in node.js
     after = r"(?![a-z0-9+#])"   # no letter, digit, + or # right after it
     return re.search(before + re.escape(skill.lower()) + after, text.lower()) is not None
 
