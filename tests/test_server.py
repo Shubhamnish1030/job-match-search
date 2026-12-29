@@ -13,7 +13,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.hybrid import HybridSearch
 from jobmatch.index import JobIndex
 from jobmatch.match import Preferences, explain, match
-from jobmatch.server import MAX_BODY_BYTES, ApiError, JobAPI, make_server
+from jobmatch.server import ENDPOINTS, MAX_BODY_BYTES, ApiError, JobAPI, make_server
 
 
 @pytest.fixture(scope="module")
@@ -351,3 +351,15 @@ def test_similar_takes_the_filters(base_url):
 ])
 def test_a_bad_similar_request_says_what_is_wrong(base_url, path, status, message):
     assert fetch(base_url + path)[:2] == (status, {"error": message})
+
+
+def test_the_root_lists_the_endpoints(base_url):
+    status, body, _ = fetch(base_url + "/")
+    assert status == 200 and body == {"name": "jobmatch", "endpoints": ENDPOINTS}
+    assert fetch(base_url)[1] == body  # with or without the slash
+
+
+def test_every_listed_endpoint_exists_under_the_listed_method(api):
+    for entry in ENDPOINTS:
+        method, path = entry.split()
+        assert api.method_for(path.replace("<id>", "J01")) == method, entry

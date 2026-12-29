@@ -120,6 +120,18 @@ def preferences_from_body(body):
                        job_type, min_stipend, tuple(skills))
 
 
+# What GET / answers with: one line per endpoint, so the API explains itself.
+ENDPOINTS = {
+    "GET /": "this list",
+    "GET /health": "status and the number of postings",
+    "GET /jobs": "postings that fit the filters: location, remote_only, type, min_stipend, skill (repeatable)",
+    "GET /jobs/<id>": "one posting",
+    "GET /jobs/<id>/similar": "postings most like one; takes k and the filters",
+    "GET /search": "postings closest in meaning to q; takes k, mode (semantic, hybrid, rrf), min_score and the filters",
+    "POST /match": "jobs ranked for a resume: JSON body with resume, and optionally k and the filters (skills as a list)",
+}
+
+
 class JobAPI:
     """Answers requests from an index and an embedder. Knows nothing about sockets, so it is easy to test."""
 
@@ -210,7 +222,7 @@ class JobAPI:
         if path == "/match":
             return "POST"
         parts = path.strip("/").split("/")
-        if path in ("/health", "/search", "/jobs") or (parts[0] == "jobs" and len(parts) == 2):
+        if path in ("/", "/health", "/search", "/jobs") or (parts[0] == "jobs" and len(parts) == 2):
             return "GET"
         if parts[0] == "jobs" and len(parts) == 3 and parts[2] == "similar":
             return "GET"
@@ -225,6 +237,8 @@ class JobAPI:
 
     def get(self, path, params):
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
+        if path == "/":
+            return 200, {"name": "jobmatch", "endpoints": ENDPOINTS}
         if path == "/health":
             return 200, {"status": "ok", "jobs": len(self.index.jobs)}
         if path == "/search":
