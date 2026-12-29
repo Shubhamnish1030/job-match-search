@@ -6,6 +6,8 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .match import Preferences
+
 
 class ApiError(Exception):
     """A request that cannot be answered. Becomes a JSON error with this status."""
@@ -14,6 +16,60 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+FILTER_PARAMS = ("location", "remote_only", "type", "min_stipend", "skill")
+JOB_TYPES = ("internship", "full-time")
+
+
+def one(params, name, default=None):
+    """The single value of a parameter, or `default` if it is absent. Giving it twice is a 400."""
+    values = params.get(name, [])
+    if len(values) > 1:
+        raise ApiError(400, f"Give {name!r} once, not {len(values)} times.")
+    return values[0] if values else default
+
+
+def check_names(params, allowed):
+    """A 400 that names any parameter this endpoint does not take, so a typo is not silently ignored."""
+    unknown = sorted(set(params) - set(allowed))
+    if unknown:
+        raise ApiError(400, f"Unknown parameter: {', '.join(unknown)}. Allowed here: {', '.join(allowed)}.")
+
+
+def parse_bool(params, name):
+    value = one(params, name, "false").lower()
+    if value not in ("true", "false", "1", "0"):
+        raise ApiError(400, f"{name!r} must be true or false, not {value!r}.")
+    return value in ("true", "1")
+
+
+def parse_int(params, name, default, lowest, highest=None):
+    text = one(params, name)
+    if text is None:
+        return default
+    try:
+        value = int(text)
+    except ValueError:
+        raise ApiError(400, f"{name!r} must be a whole number, not {text!r}.") from None
+    if value < lowest or (highest is not None and value > highest):
+        limits = f"from {lowest} to {highest}" if highest is not None else f"{lowest} or more"
+        raise ApiError(400, f"{name!r} must be {limits}, not {value}.")
+    return value
+
+
+def preferences_from_params(params):
+    """The Preferences the filter parameters ask for. The names match the command line's options."""
+    job_type = one(params, "type")
+    if job_type is not None and job_type not in JOB_TYPES:
+        raise ApiError(400, f"'type' must be {' or '.join(JOB_TYPES)}, not {job_type!r}.")
+    return Preferences(
+        location=one(params, "location"),
+        remote_only=parse_bool(params, "remote_only"),
+        job_type=job_type,
+        min_stipend=parse_int(params, "min_stipend", default=0, lowest=0),
+        skills=tuple(params.get("skill", [])),  # repeat skill=... to require several
+    )
 
 
 class JobAPI:
@@ -35,6 +91,11 @@ class JobAPI:
         """The (status, payload) for a GET. `params` maps each query-string name to its list of values."""
         if path == "/health":
             return 200, {"status": "ok", "jobs": len(self.index.jobs)}
+        if path == "/jobs":
+            check_names(params, FILTER_PARAMS)
+            prefs = preferences_from_params(params)
+            fitting = [job for job in self.index.jobs if prefs.allows(job)]
+            return 200, {"count": len(fitting), "jobs": fitting}
         parts = path.strip("/").split("/")
         if parts[0] == "jobs" and len(parts) == 2:
             return 200, self.job(parts[1])

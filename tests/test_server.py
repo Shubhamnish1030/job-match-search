@@ -82,3 +82,40 @@ def test_job_lookup_without_a_server(api):
     with pytest.raises(ApiError) as error:
         api.get("/jobs/J01/extra/parts", {})
     assert error.value.status == 404
+
+
+def test_jobs_lists_every_posting(base_url):
+    status, body, _ = fetch(base_url + "/jobs")
+    assert status == 200 and body == {"count": len(load_jobs()), "jobs": load_jobs()}
+
+
+def test_jobs_takes_the_same_filters_as_the_command_line(base_url):
+    url = base_url + "/jobs?type=internship&location=Bangalore&min_stipend=40000&skill=python&skill=SQL&remote_only=false"
+    status, body, _ = fetch(url)
+    expected = [
+        j for j in load_jobs()
+        if j["type"] == "internship" and (j["remote"] or j["location"] == "Bengaluru")
+        and j["stipend"] >= 40000 and {"python", "sql"} <= set(j["skills"])
+    ]
+    assert status == 200 and expected and body == {"count": len(expected), "jobs": expected}
+
+
+def test_jobs_remote_only(base_url):
+    body = fetch(base_url + "/jobs?remote_only=true")[1]
+    assert body["count"] == sum(j["remote"] for j in load_jobs()) and all(j["remote"] for j in body["jobs"])
+
+
+def test_jobs_that_fit_nothing_is_an_empty_list_not_an_error(base_url):
+    assert fetch(base_url + "/jobs?min_stipend=999999999")[:2] == (200, {"count": 0, "jobs": []})
+
+
+@pytest.mark.parametrize("query, message", [
+    ("type=contract", "'type' must be internship or full-time, not 'contract'."),
+    ("min_stipend=lots", "'min_stipend' must be a whole number, not 'lots'."),
+    ("min_stipend=-5", "'min_stipend' must be 0 or more, not -5."),
+    ("remote_only=maybe", "'remote_only' must be true or false, not 'maybe'."),
+    ("type=internship&type=full-time", "Give 'type' once, not 2 times."),
+    ("stipend=5", "Unknown parameter: stipend. Allowed here: location, remote_only, type, min_stipend, skill."),
+])
+def test_a_bad_filter_is_a_400_that_says_what_is_wrong(base_url, query, message):
+    assert fetch(base_url + "/jobs?" + query)[:2] == (400, {"error": message})
