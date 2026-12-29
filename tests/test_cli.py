@@ -99,6 +99,12 @@ def test_skill_option_keeps_only_jobs_that_list_every_skill(run, command):
     assert {r["job"]["id"] for r in results} == expected
 
 
+def test_skill_option_accepts_another_spelling_of_a_skill(run):
+    by_alias = run("search", "run services", "-k", "50", "--skill", "k8s", "--skill", "Golang")
+    by_name = run("search", "run services", "-k", "50", "--skill", "kubernetes", "--skill", "go")
+    assert by_alias == by_name and _ids(by_name)
+
+
 def test_skill_option_with_an_unlisted_skill_finds_nothing(run):
     assert run("search", "python", "--skill", "cobol") == "No jobs satisfy these preferences.\n"
 

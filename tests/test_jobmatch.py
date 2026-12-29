@@ -7,7 +7,7 @@ from jobmatch.data import job_text, load_jobs
 from jobmatch.embedder import normalize
 from jobmatch.index import JobIndex, top_k
 from jobmatch.keyword import BM25, tokenize
-from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, explain, has_skill, match, mentions_skill, skill_gaps, skill_overlap
+from jobmatch.match import ALIASES, SEMANTIC_WEIGHT, SKILL_WEIGHT, Preferences, canonical_skill, explain, has_skill, match, mentions_skill, skill_gaps, skill_overlap
 
 
 @pytest.fixture(scope="module")
@@ -235,6 +235,20 @@ def test_preferences_can_require_skills():
     assert Preferences(skills=("SQL", " python ")).allows(job)  # case and spaces do not matter
     assert not Preferences(skills=("python", "go")).allows(job)  # every skill asked for must be listed
     assert not Preferences(skills=("py",)).allows(job)  # part of a skill name is not enough
+
+
+def test_canonical_skill_turns_an_alias_into_the_postings_name():
+    assert canonical_skill("K8s") == "kubernetes"
+    assert canonical_skill(" Postgres ") == "postgresql"
+    assert canonical_skill("REST  API") == "rest apis"  # extra spaces do not matter
+    assert canonical_skill("Python") == "python"
+    assert canonical_skill("cobol") == "cobol"  # unknown names pass through
+
+
+def test_preferences_accept_an_alias_for_a_required_skill():
+    job = {"location": "Pune", "remote": False, "type": "full-time", "stipend": 1, "skills": ["kubernetes", "postgresql"]}
+    assert Preferences(skills=("k8s", "Postgres")).allows(job)
+    assert not Preferences(skills=("k8s", "golang")).allows(job)
 
 
 def test_match_applies_preferences_and_sorts(index, embedder):

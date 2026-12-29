@@ -29,6 +29,15 @@ ALIASES = {
 }
 
 
+def canonical_skill(name):
+    """The name the postings use for a skill: lowercase, and with an alias turned into its key ('k8s' -> 'kubernetes')."""
+    name = " ".join(name.lower().split())
+    for skill, other_spellings in ALIASES.items():
+        if name in other_spellings:
+            return skill
+    return name
+
+
 @dataclass
 class Preferences:
     """Hard constraints. A job that breaks one is never shown."""
@@ -36,7 +45,7 @@ class Preferences:
     remote_only: bool = False
     job_type: str | None = None   # "internship" or "full-time"
     min_stipend: int = 0          # INR per month
-    skills: tuple = ()            # skills the job must list, all of them
+    skills: tuple = ()            # skills the job must list, all of them; an alias such as "k8s" is fine
 
     def allows(self, job):
         """True if the job breaks none of the constraints."""
@@ -50,7 +59,7 @@ class Preferences:
             return False
         if self.skills:
             listed = {s.lower() for s in job["skills"]}
-            if any(wanted.strip().lower() not in listed for wanted in self.skills):
+            if any(canonical_skill(wanted) not in listed for wanted in self.skills):
                 return False
         return True
 
