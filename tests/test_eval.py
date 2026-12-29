@@ -156,7 +156,7 @@ def test_json_option_prints_the_same_numbers_as_the_table(run_main):
     for row, cells in zip(rows, table_rows):
         printed = [float(cell) for cell in cells[-5:]]  # R@1, R@3, R@5, MRR and nDCG@5 as the table shows them
         numbers = [row["recall@1"], row["recall@3"], row["recall@5"], row["mrr"], row["ndcg@5"]]
-        assert numbers == pytest.approx(printed, abs=0.005)
+        assert numbers == pytest.approx(printed, abs=0.0051)  # the table rounds to two places; 0.125 may print as 0.12
 
 
 def test_json_and_misses_cannot_be_combined(run_main):

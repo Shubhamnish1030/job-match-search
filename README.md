@@ -4,7 +4,7 @@ Semantic job search and resume-to-job matching, small enough to read in one sitt
 
 - **Search by meaning.** "help people find the right role for them" finds the *Talent Matching Engineer* posting even though they share no keywords.
 - **Match a resume.** Ranks jobs for a candidate, respects their preferences (city, remote, internship or full-time, minimum pay) and says **why** each job was suggested.
-- **Measured.** An eval compares it with keyword search (BM25) on 30 labelled queries.
+- **Measured.** An eval compares it with keyword search (BM25) on 32 labelled queries.
 
 Runs locally on CPU with an open embedding model. No API key.
 
@@ -18,7 +18,7 @@ $ python -m jobmatch match data/sample_resume.txt --type internship --min-stipen
        why: text similarity 0.74; you have 3 of 4 listed skills (python, llm, rest apis); not found: prompt engineering
 ```
 
-The 42 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
+The 44 postings in [`data/jobs.json`](data/jobs.json) are made-up sample data. The companies are fictional.
 
 ## How it works
 
@@ -38,7 +38,7 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 
 ## Eval: semantic vs keyword vs hybrid search
 
-`python evals/run_eval.py` runs 30 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
+`python evals/run_eval.py` runs 32 labelled queries ([`evals/queries.json`](evals/queries.json)) through BM25 keyword search, through the embedding index, and through two ways of combining them.
 
 | Queries | n | Method | recall@1 | recall@3 | recall@5 | MRR | nDCG@5 |
 |---|---|---|---|---|---|---|---|
@@ -46,30 +46,32 @@ query / resume ──► embedding model ──► query vector ──► dot pr
 | | | Semantic | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 |
 | | | Hybrid | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
 | | | Hybrid (RRF) | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 |
-| Paraphrased ("keep servers up and get paged when they break") | 22 | BM25 | 0.23 | 0.27 | 0.45 | 0.30 | 0.32 |
-| | | Semantic | 0.73 | 0.95 | 1.00 | 0.85 | 0.88 |
-| | | Hybrid | 0.68 | 1.00 | 1.00 | 0.82 | 0.85 |
-| | | Hybrid (RRF) | 0.41 | 0.59 | 0.73 | 0.55 | 0.56 |
-| All | 30 | BM25 | 0.43 | 0.47 | 0.60 | 0.49 | 0.50 |
-| | | Semantic | 0.80 | 0.97 | 1.00 | 0.89 | 0.90 |
-| | | Hybrid | 0.77 | 1.00 | 1.00 | 0.87 | 0.89 |
-| | | Hybrid (RRF) | 0.57 | 0.70 | 0.80 | 0.67 | 0.68 |
+| Paraphrased ("keep servers up and get paged when they break") | 24 | BM25 | 0.21 | 0.29 | 0.42 | 0.30 | 0.31 |
+| | | Semantic | 0.67 | 0.88 | 1.00 | 0.80 | 0.84 |
+| | | Hybrid | 0.58 | 1.00 | 1.00 | 0.76 | 0.81 |
+| | | Hybrid (RRF) | 0.33 | 0.62 | 0.71 | 0.51 | 0.53 |
+| All | 32 | BM25 | 0.41 | 0.47 | 0.56 | 0.47 | 0.48 |
+| | | Semantic | 0.75 | 0.91 | 1.00 | 0.85 | 0.87 |
+| | | Hybrid | 0.69 | 1.00 | 1.00 | 0.82 | 0.85 |
+| | | Hybrid (RRF) | 0.50 | 0.72 | 0.78 | 0.64 | 0.65 |
 
 *recall@k*: a relevant job is in the top k. *MRR*: mean of 1/rank of the first relevant job. *nDCG@5*: how close the top 5 is to the ideal order, where every relevant job comes first; it is the only column that rewards finding the second and third relevant job of a query that has several. A job that shares no word with the query counts as not found by BM25.
 
-All four put a relevant job first when the query uses the posting's own words. Their nDCG@5 there differs only in how high the other relevant jobs of a query land. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 6 of the 22 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 22 and always has one in the top 5.
+All four put a relevant job first when the query uses the posting's own words. Their nDCG@5 there differs only in how high the other relevant jobs of a query land. When the query describes the job in different words, keyword search finds a relevant job in the top 3 for 7 of the 24 queries and semantic search for 21 of them. Semantic search puts a relevant job first for 16 of the 24 and always has one in the top 5.
 
-**Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it is about level with plain semantic search: it gets the one query semantic search missed into the top 3, and puts a relevant job first for one query fewer (15 of 22 against 16). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
+**Hybrid** (`search --hybrid`, [`jobmatch/hybrid.py`](jobmatch/hybrid.py)) scales both scores to run from 0 to 1 within a query and adds them, 80% meaning and 20% keywords. On this set it trades first places for top-3 places against plain semantic search: it gets the three queries semantic search missed into the top 3, and puts a relevant job first for two queries fewer (14 of 24 against 16). The 80/20 split was picked by hand on these same queries, so it is not evidence that hybrid is better.
 
-**Hybrid (RRF)** (`search --hybrid --fusion rrf`) is reciprocal rank fusion: each job gets `1 / (60 + rank)` from its place in the semantic ranking and the same from its place in the keyword ranking, and the two are added. It needs no weight and no common scale. On this set it is clearly worse than the 80/20 mix on paraphrased queries (a relevant job in the top 3 for 13 of the 22, against 22). RRF gives both rankings an equal say, and on a paraphrase the keyword ranking is mostly noise. It is here as the standard alternative, not as the recommended setting.
+**Hybrid (RRF)** (`search --hybrid --fusion rrf`) is reciprocal rank fusion: each job gets `1 / (60 + rank)` from its place in the semantic ranking and the same from its place in the keyword ranking, and the two are added. It needs no weight and no common scale. On this set it is clearly worse than the 80/20 mix on paraphrased queries (a relevant job in the top 3 for 15 of the 24, against 24). RRF gives both rankings an equal say, and on a paraphrase the keyword ranking is mostly noise. It is here as the standard alternative, not as the recommended setting.
 
-`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 16 queries and the RRF list 9; these are the other two:
+`python evals/run_eval.py --misses` also lists, for each method, the queries with no relevant job in the top 3 and the rank where one did turn up. The BM25 list has 17 queries and the RRF list 9; these are the other two:
 
 ```
-semantic: 1 of 30 queries have no relevant job in the top 3
+semantic: 3 of 32 queries have no relevant job in the top 3
      rank 5  check that an AI model gives correct answers
+     rank 4  reply to users who write in when the product stops working
+     rank 5  translate a programming language into instructions a processor runs
 
-hybrid: 0 of 30 queries have no relevant job in the top 3
+hybrid: 0 of 32 queries have no relevant job in the top 3
 ```
 
 This is a small set written by the same person who wrote the postings, so read the numbers as a sanity check, not a benchmark.
@@ -126,7 +128,7 @@ Hybrid mode. Its scores are scaled within the query, so they are not comparable 
 $ python -m jobmatch search "kubernetes on call" --hybrid -k 3
 0.955  J24  Kubernetes Operator Developer @ Stackfield  [Remote, full-time, INR 140,000/mo]
 0.808  J08  Site Reliability Engineer @ Halcyon Cloud  [Hyderabad / remote ok, full-time, INR 150,000/mo]
-0.723  J07  DevOps Intern @ Stackfield  [Pune, internship, INR 30,000/mo]
+0.724  J07  DevOps Intern @ Stackfield  [Pune, internship, INR 30,000/mo]
 ```
 
 Matching the sample resume. `-k 5` was asked for, but only four remote jobs score 0.7 or more:
